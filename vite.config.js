@@ -13,6 +13,10 @@ export default defineConfig({
         target: "https://refit.team",
         changeOrigin: true,
       },
+      "/notifications": {
+        target: "https://refit.team",
+        changeOrigin: true,
+      },
     },
   },
 })
