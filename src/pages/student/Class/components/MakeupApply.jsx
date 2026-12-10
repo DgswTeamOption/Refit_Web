@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import Calendar from '../../../../components/Calendar/Calendar';
 import Button from '../../../../components/Button/Button';
 import HistoryTable from './HistoryTable';
-import { formatToKoreanDate, formatToTime } from '../constants';
+import { extractIsoDate, formatToKoreanDate, formatToTime } from '../constants';
 
 /**
  * 보강 신청 폼 및 신청 내역 화면 (view13)
@@ -39,14 +39,19 @@ function MakeupApply({
     const handleSelectDateFromCalendar = (day, year, month) => {
         const monthStr = String(month).padStart(2, '0');
         const dayStr = String(day).padStart(2, '0');
-        setMakeupDate(`${year}-${monthStr}-${dayStr}`);
+        const date = [year, monthStr, dayStr].join('-');
+        setMakeupDate(date);
+        if (selectedSlot && extractIsoDate(selectedSlot.makeup_time) !== date) setSelectedSlotId(null);
         setSubmitError('');
     };
 
     const handleSelectSlot = (slot) => {
         setSelectedSlotId(slot.id);
-        if (slot.makeup_time) {
-            setMakeupDate(String(slot.makeup_time).split('T')[0]);
+        const date = extractIsoDate(slot.makeup_time);
+        if (date) {
+            setMakeupDate(date);
+            const [year, month] = date.split('-').map(Number);
+            if (year !== calendarYear || month !== calendarMonth) onMonthChange?.(year, month);
         }
         setSubmitError('');
     };
@@ -190,7 +195,12 @@ function MakeupApply({
                                     value={makeupDate}
                                     disabled={isSubmitting}
                                     onChange={(e) => {
-                                        setMakeupDate(e.target.value);
+                                        const date = e.target.value;
+                                        setMakeupDate(date);
+                                        if (date) {
+                                            const [year, month] = date.split('-').map(Number);
+                                            if (year !== calendarYear || month !== calendarMonth) onMonthChange?.(year, month);
+                                        }
                                         setSubmitError('');
                                     }}
                                 />

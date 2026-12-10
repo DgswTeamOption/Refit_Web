@@ -1,8 +1,9 @@
-import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
+import { lazy, Suspense, useSyncExternalStore } from 'react';
+import { Navigate, Outlet, Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import MainLayout from './components/MainLayout/MainLayout.jsx';
 import ScrollToTop from './components/ScrollToTop/ScrollToTop.jsx';
 import StudentLayout from './components/StudentLayout/StudentLayout.jsx';
+import { getAuthenticatedRole, subscribeAuthSession } from './utils/auth.js';
 
 const FaQ = lazy(() => import('./pages/global/FaQ/FaQ.jsx'));
 const Introduce = lazy(() => import('./pages/global/Introduce/Introduce.jsx'));
@@ -46,6 +47,15 @@ function LegacyRedirect() {
     return <Navigate to={destination} replace />;
 }
 
+function RequireRole({ role }) {
+    // 이 가드는 화면 전환용이며 API의 권한 검사를 대신하지 않는다.
+    const activeRole = useSyncExternalStore(subscribeAuthSession, getAuthenticatedRole, () => '');
+
+    if (!activeRole) return <Navigate to="/login" replace />;
+    if (activeRole !== role) return <Navigate to={`/${activeRole}`} replace />;
+    return <Outlet />;
+}
+
 export default function App() {
     const navigate = useNavigate();
     const onNavigate = (page) => navigate(PAGE_PATHS[page] ?? '/login');
@@ -58,9 +68,19 @@ export default function App() {
                 <Route path="/login" element={<Login onNavigate={onNavigate} />} />
                 <Route path="/signup" element={<Signup onNavigate={onNavigate} />} />
 
-                <Route element={<StudentLayout />}>
-                    <Route path="/student" element={<StudentOverview />} />
-                    <Route path="/class/:classId" element={<StudentClass />} />
+                <Route element={<RequireRole role="student" />}>
+                    <Route element={<StudentLayout />}>
+                        <Route path="/student" element={<StudentOverview />} />
+                        <Route path="/class/:classId" element={<StudentClass />} />
+                    </Route>
+                </Route>
+
+                <Route element={<RequireRole role="teacher" />}>
+                    <Route element={<MainLayout />}>
+                        <Route path="/teacher" element={<TeacherOverview />} />
+                        <Route path="/teacher/class/:classId/management" element={<TeacherHome />} />
+                        <Route path="/teacher/class/:classId" element={<TeacherClass />} />
+                    </Route>
                 </Route>
 
                 <Route element={<MainLayout />}>
@@ -69,9 +89,6 @@ export default function App() {
                     <Route path="/terms" element={<TermsOf documentType="terms" />} />
                     <Route path="/privacy" element={<TermsOf documentType="privacy" />} />
                     <Route path="/introduce" element={<Introduce />} />
-                    <Route path="/teacher" element={<TeacherOverview />} />
-                    <Route path="/teacher/class/:classId/management" element={<TeacherHome />} />
-                    <Route path="/teacher/class/:classId" element={<TeacherClass />} />
                 </Route>
 
                 <Route path="*" element={<Navigate to="/login" replace />} />

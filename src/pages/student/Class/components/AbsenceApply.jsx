@@ -86,7 +86,12 @@ function AbsenceApply({
                             value={absenceDate}
                             disabled={isSubmitting}
                             onChange={(e) => {
-                                setAbsenceDate(e.target.value);
+                                const date = e.target.value;
+                                setAbsenceDate(date);
+                                if (date) {
+                                    const [year, month] = date.split('-').map(Number);
+                                    if (year !== calendarYear || month !== calendarMonth) onMonthChange?.(year, month);
+                                }
                                 setSubmitError('');
                             }}
                         />

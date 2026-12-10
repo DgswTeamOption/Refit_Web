@@ -25,6 +25,23 @@ export const extractIsoDate = (value) => {
     return '';
 };
 
+// Preserve dates from real API records; wrappers are tolerated without creating synthetic data.
+export function extractApiItems(response, ...keys) {
+    const source = response?.data ?? response;
+    if (Array.isArray(source)) return source;
+    for (const key of [...keys, 'content', 'items', 'list']) {
+        if (Array.isArray(source?.[key])) return source[key];
+    }
+    return [];
+}
+
+export const calendarRecordDate = (item) => extractIsoDate(
+    typeof item === 'string' ? item
+        : item?.attendance_date || item?.attendanceDate || item?.absence_date || item?.absenceDate
+        || item?.date || item?.class_date || item?.classDate || item?.schedule_date || item?.scheduleDate
+        || item?.makeup_time || item?.makeupTime || item?.start_time || item?.startTime
+);
+
 // YYYY-MM-DD -> YYYY년 M월 D일 포맷팅 (년도 포함)
 export const formatToKoreanDate = (dateStr) => {
     if (!dateStr) return '';
@@ -81,21 +98,29 @@ const ATTENDANCE_STATUS_MAP = {
 };
 
 export const mapAttendanceFromApi = (item, classTitle) => {
-    const rawDate = extractIsoDate(item?.attendance_date || item?.date || item?.checked_at);
+    const rawStatus = String(item?.status ?? item?.attendanceStatus ?? item?.attendance_status ?? '').trim();
+    const rawDate = calendarRecordDate(item) || extractIsoDate(item?.checked_at || item?.checkedAt);
     return {
-        id: item?.id ?? `${rawDate}-${item?.status || 'attendance'}`,
+        id: item?.id ?? item?.attendanceId ?? item?.attendance_id ?? [rawDate, rawStatus || 'attendance'].join('-'),
         rawDate,
         date: formatToKoreanDate(rawDate),
         className: classTitle,
-        status: ATTENDANCE_STATUS_MAP[item?.status] || item?.status || '출석',
+        status: ATTENDANCE_STATUS_MAP[rawStatus.toUpperCase()] || rawStatus || '미출석',
     };
 };
 
 const APPROVAL_STATUS_MAP = {
     PENDING: '대기중',
+    WAITING: '대기중',
     APPROVED: '수락됨',
     REJECTED: '거절됨',
     CANCELED: '취소됨',
+    CANCELLED: '취소됨',
+    승인: '수락됨',
+    승인됨: '수락됨',
+    수락: '수락됨',
+    반려: '거절됨',
+    반려됨: '거절됨',
     0: '대기중',
     1: '수락됨',
     2: '거절됨',
@@ -103,13 +128,14 @@ const APPROVAL_STATUS_MAP = {
 };
 
 export const mapAbsenceFromApi = (item, fallback = {}) => {
-    const statusLabel = APPROVAL_STATUS_MAP[item?.status] || item?.status || fallback.status || '대기중';
-    const rawDate = extractIsoDate(item?.absence_date || item?.created_at || fallback.rawDate);
+    const rawStatus = String(item?.approval_status ?? item?.approvalStatus ?? item?.status ?? '').trim();
+    const statusLabel = APPROVAL_STATUS_MAP[rawStatus.toUpperCase()] || rawStatus || fallback.status || '대기중';
+    const rawDate = calendarRecordDate(item) || extractIsoDate(fallback.rawDate);
     return {
-        id: item?.id ?? fallback.id ?? Date.now(),
+        id: item?.id ?? item?.absenceId ?? item?.absence_id ?? fallback.id ?? [rawDate, statusLabel].join('-'),
         rawDate,
         date: formatToKoreanDate(rawDate) || fallback.date || '-',
-        reason: item?.reason || fallback.reason || '기타 사유',
+        reason: item?.reason || item?.absenceReason || item?.absence_reason || fallback.reason || '기타 사유',
         status: statusLabel,
         canCancel: statusLabel === '대기중',
     };
@@ -133,7 +159,7 @@ export const mapMakeupFromApi = (item, fallback = {}) => {
 };
 
 // 특정 연·월의 날짜(day)에 색상 점 추가 (중복 방지)
-function addEventColor(eventsMap, isoDate, targetYear, targetMonth, color) {
+export function addEventColor(eventsMap, isoDate, targetYear, targetMonth, color) {
     if (!isoDate || !color) return;
     const [y, m, d] = isoDate.split('-').map(Number);
     if (y !== targetYear || m !== targetMonth || !d) return;
@@ -142,7 +168,8 @@ function addEventColor(eventsMap, isoDate, targetYear, targetMonth, color) {
         eventsMap[d] = [];
     }
     if (!eventsMap[d].includes(color)) {
-        eventsMap[d].push(color);
+        if (color === 'red') eventsMap[d].unshift(color);
+        else eventsMap[d].push(color);
     }
 }
 
@@ -185,28 +212,23 @@ export const buildAttendanceCalendarEvents = ({
     });
 
     // 4. 수업 캘린더 API 응답에 출석/결석/보강 정보가 있는 경우 보조 반영
-    const calendarItems = Array.isArray(calendarData)
-        ? calendarData
-        : Array.isArray(calendarData?.events)
-            ? calendarData.events
-            : Array.isArray(calendarData?.dates)
-                ? calendarData.dates
-                : [];
+    const calendarItems = extractApiItems(calendarData, 'events', 'dates', 'schedules');
 
     calendarItems.forEach((entry) => {
         if (!entry || typeof entry !== 'object') return;
-        const isoDate = extractIsoDate(
-            entry.date || entry.class_date || entry.attendance_date || entry.makeup_time || entry.start_time
-        );
-        const status = String(entry.status || entry.type || entry.attendance_status || '').toUpperCase();
+        const isoDate = calendarRecordDate(entry);
+        const status = String(entry.attendance_status ?? entry.attendanceStatus ?? entry.status ?? entry.type ?? '')
+            .trim().toUpperCase();
+        const type = String(entry.type ?? '').trim().toUpperCase();
+        const isAbsence = type === 'ABSENCE' || Boolean(entry.absence_date || entry.absenceDate);
 
         if (status === 'PRESENT' || status === 'LATE' || status === '출석') {
             addEventColor(eventsMap, isoDate, year, month, 'blue');
-        } else if (status === 'ABSENT' || status === '결석') {
+        } else if (['ABSENT', '결석'].includes(status) || (isAbsence && status === 'APPROVED')) {
             addEventColor(eventsMap, isoDate, year, month, 'red');
-        } else if (status === 'MAKEUP' || status === 'APPROVED' || status === '보강') {
+        } else if (!isAbsence && ['MAKEUP', 'APPROVED', '보강'].includes(status)) {
             addEventColor(eventsMap, isoDate, year, month, 'yellow');
-        } else if (status === 'PENDING' || status === 'MAKEUP_PENDING' || status === '대기중') {
+        } else if (!isAbsence && ['PENDING', 'MAKEUP_PENDING', '대기중'].includes(status)) {
             addEventColor(eventsMap, isoDate, year, month, 'darkGray');
         }
     });

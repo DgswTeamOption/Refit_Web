@@ -2,53 +2,33 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './Overview.css';
 import Calendar from '../../../components/Calendar/Calendar';
+import useCalendarRefresh from '../../../components/Calendar/useCalendarRefresh';
 import ClassBlock from '../../../components/ClassBlock/ClassBlock';
 import Button from '../../../components/Button/Button';
 import JoinClassModal from './components/JoinClassModal';
 import LeaveClassModal from './components/LeaveClassModal';
 import studentApi from '../../../api/studentApi';
-import { extractIsoDate } from '../Class/constants';
-
-const CLASS_COLORS = ['peach', 'lavender', 'yellow', 'mint'];
+import { getClassBannerColor } from '../../../utils/classBannerColor.js';
+import {
+    addEventColor,
+    buildAttendanceCalendarEvents,
+    calendarRecordDate,
+    extractApiItems,
+    mapAbsenceFromApi,
+    mapAttendanceFromApi,
+} from '../Class/constants';
 
 // 서버에서 받은 수업 데이터를 화면 카드용 객체로 변환
-function formatClassItem(item, index = 0) {
+function formatClassItem(item) {
+    const id = item.id ?? item.classroomId ?? item.classroom_id;
     return {
-        id: item.id ?? item.classroomId,
+        id,
         title: item.name || item.title || '수업',
         classCode: item.classCode || '',
         teacherName: item.teacherName || '',
         bannerImageUrl: item.bannerImageUrl || item.banner_image_url || item.imageUrl || item.image_url || '',
-        color: item.color || CLASS_COLORS[index % CLASS_COLORS.length],
+        color: getClassBannerColor(id, item.color),
     };
-}
-
-// 수업 캘린더 응답에서 해당 연·월의 일자(day) 목록 추출
-function extractCalendarDays(calendarResponse, targetYear, targetMonth) {
-    const items = Array.isArray(calendarResponse)
-        ? calendarResponse
-        : Array.isArray(calendarResponse?.events)
-            ? calendarResponse.events
-            : Array.isArray(calendarResponse?.dates)
-                ? calendarResponse.dates
-                : Array.isArray(calendarResponse?.schedules)
-                    ? calendarResponse.schedules
-                    : [];
-
-    const days = [];
-    items.forEach((entry) => {
-        const raw = typeof entry === 'string'
-            ? entry
-            : entry?.date || entry?.class_date || entry?.schedule_date || entry?.start_time;
-        const iso = extractIsoDate(raw);
-        if (!iso) return;
-
-        const [y, m, d] = iso.split('-').map(Number);
-        if (y === targetYear && m === targetMonth && d) {
-            days.push(d);
-        }
-    });
-    return days;
 }
 
 function Overview({ onSelectClass }) {
@@ -63,6 +43,7 @@ function Overview({ onSelectClass }) {
         return { year: now.getFullYear(), month: now.getMonth() + 1 };
     });
     const [calendarEvents, setCalendarEvents] = useState({});
+    const calendarRevision = useCalendarRefresh();
 
     // 모달 및 입력 상태
     const [isJoinModalOpen, setIsJoinModalOpen] = useState(false);
@@ -84,7 +65,7 @@ function Overview({ onSelectClass }) {
                 if (!isMounted) return;
 
                 const list = Array.isArray(data) ? data : [];
-                setClasses(list.map((item, idx) => formatClassItem(item, idx)));
+                setClasses(list.map(formatClassItem));
             } catch {
                 if (isMounted) setClasses([]);
             } finally {
@@ -104,43 +85,48 @@ function Overview({ onSelectClass }) {
         setCalendarEvents({});
         if (classes.length === 0) return undefined;
 
-        let isMounted = true;
+        const controller = new AbortController();
         const { year, month } = calendarDate;
 
         async function fetchAllClassCalendars() {
-            const results = await Promise.all(
-                classes.map((cls) =>
-                    studentApi
-                        .getClassCalendar(cls.id, { year, month })
-                        .then((data) => ({ color: cls.color, data }))
-                        .catch(() => ({ color: cls.color, data: null }))
-                )
-            );
+            const results = await Promise.all(classes.map(async (cls) => {
+                const [schedules, attendance, absences] = await Promise.all([
+                    studentApi.getClassCalendar(cls.id, { year, month }, controller.signal).catch(() => null),
+                    studentApi.getMyAttendance(cls.id, { year, month }, controller.signal).catch(() => null),
+                    studentApi.getMyAbsences(cls.id, controller.signal).catch(() => null),
+                ]);
+                return { cls, schedules, attendance, absences };
+            }));
 
-            if (!isMounted) return;
+            if (controller.signal.aborted) return;
 
             const eventsMap = {};
-            results.forEach(({ color, data }) => {
-                if (!data) return;
-                const days = extractCalendarDays(data, year, month);
-                days.forEach((day) => {
-                    if (!eventsMap[day]) {
-                        eventsMap[day] = [];
-                    }
-                    if (!eventsMap[day].includes(color)) {
-                        eventsMap[day].push(color);
-                    }
+            results.forEach(({ cls, schedules, attendance, absences }) => {
+                extractApiItems(schedules, 'events', 'schedules', 'dates').forEach((item) => {
+                    addEventColor(eventsMap, calendarRecordDate(item), year, month, cls.color);
                 });
+
+                const marks = buildAttendanceCalendarEvents({
+                    year,
+                    month,
+                    calendarData: schedules,
+                    attendanceList: extractApiItems(attendance, 'attendances', 'attendance')
+                        .map((item) => mapAttendanceFromApi(item, cls.title)),
+                    absenceList: extractApiItems(absences, 'absences').map((item) => mapAbsenceFromApi(item)),
+                });
+                for (const [day, colors] of Object.entries(marks)) {
+                    if (!colors.includes('red')) continue;
+                    const markers = eventsMap[day] ??= [];
+                    if (!markers.includes('red')) markers.unshift('red');
+                }
             });
 
             setCalendarEvents(eventsMap);
         }
 
         fetchAllClassCalendars();
-        return () => {
-            isMounted = false;
-        };
-    }, [classes, calendarDate]);
+        return () => controller.abort();
+    }, [classes, calendarDate, calendarRevision]);
 
     const handleMonthChange = (nextYear, nextMonth) => {
         setCalendarDate({ year: nextYear, month: nextMonth });
@@ -170,7 +156,7 @@ function Overview({ onSelectClass }) {
 
         try {
             const joined = await studentApi.joinClass(trimmed);
-            setClasses((prev) => [...prev, formatClassItem(joined, prev.length)]);
+            setClasses((prev) => [...prev, formatClassItem(joined)]);
             setIsJoinModalOpen(false);
         } catch (err) {
             setJoinError(true);
@@ -218,6 +204,7 @@ function Overview({ onSelectClass }) {
                 <aside className="overview-calendar-aside">
                     <Calendar
                         highlightToday
+                        showAbsences
                         mode="class"
                         classes={classes}
                         events={classes.length === 0 ? {} : calendarEvents}

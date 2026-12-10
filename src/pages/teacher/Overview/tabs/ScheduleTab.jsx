@@ -789,22 +789,26 @@ export default function ScheduleTab({ classId, classroomId }) {
     }
   };
 
+  const scheduleTable = (
+    <ScheduleTable
+      scheduleList={scheduleList}
+      loading={loading}
+      error={error}
+      lockedRuleIds={lockedRuleIds}
+      makeupRestrictionsLoaded={makeupRestrictionsLoaded}
+      checkingMakeupRestrictions={checkingMakeupRestrictions}
+      onEdit={handleEdit}
+      onDelete={handleDelete}
+    />
+  );
+
   return (
     <>
       <style>{SCHEDULE_STYLES}</style>
       {!isAdding ? (
         <section className="schedule-section">
           <h2 className="section-title">요일별 시간표</h2>
-          <ScheduleTable
-            scheduleList={scheduleList}
-            loading={loading}
-            error={error}
-            lockedRuleIds={lockedRuleIds}
-            makeupRestrictionsLoaded={makeupRestrictionsLoaded}
-            checkingMakeupRestrictions={checkingMakeupRestrictions}
-            onEdit={handleEdit}
-            onDelete={handleDelete}
-          />
+          {scheduleTable}
           <div className="bottom-action-bar">
             <Button
               text="+ 학생 시간표 등록"
@@ -925,13 +929,7 @@ export default function ScheduleTab({ classId, classroomId }) {
 
           <section className="list-section">
             <h2 className="section-title">등록된 시간표</h2>
-            <ScheduleTable
-              scheduleList={scheduleList}
-              loading={loading}
-              error={error}
-              onEdit={handleEdit}
-              onDelete={handleDelete}
-            />
+            {scheduleTable}
           </section>
         </>
       )}
