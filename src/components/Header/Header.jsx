@@ -77,6 +77,7 @@ const Header = ({
     userName = '학생1',
     initialNotifications = [],
     showServiceMenu = true,
+    isLandingPage = false,
     onLogoClick,
     onLoginClick,
     onSignupClick,
@@ -92,6 +93,30 @@ const Header = ({
     const [profileImageUrl, setProfileImageUrl] = useState('');
     const [notifications, setNotifications] = useState(initialNotifications);
     const [isLoadingNotifications, setIsLoadingNotifications] = useState(false);
+
+    const [headerHidden, setHeaderHidden] = useState(false);
+    const headerRef = useRef(null);
+    useEffect(() => {
+        setHeaderHidden(false);
+        if (!isLandingPage || isNotificationOpen || isProfileOpen) return;
+
+        const scrollTop = () => Math.max(0, Math.min(window.scrollY,
+            document.documentElement.scrollHeight - window.innerHeight));
+        let previous = scrollTop();
+        function handleScroll() {
+            const current = scrollTop();
+            if (current <= headerRef.current.offsetHeight) {
+                setHeaderHidden(false);
+            } else if (Math.abs(current - previous) >= 6) {
+                setHeaderHidden(current > previous);
+            } else {
+                return;
+            }
+            previous = current;
+        }
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, [isLandingPage, isNotificationOpen, isProfileOpen]);
 
     const notificationRef = useRef(null);
     const profileRef = useRef(null);
@@ -253,7 +278,8 @@ const Header = ({
     };
 
     return (
-        <header className="refit-header">
+        <header ref={headerRef} className={`refit-header${isLandingPage ? ' refit-header--landing' : ''}`}
+            data-hidden={isLandingPage && headerHidden || undefined}>
             <div className="header-container">
                 <div className="header-left">
                     <button

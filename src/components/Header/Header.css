@@ -12,6 +12,12 @@
     align-items: center;
 }
 
+.refit-header--landing { transition: transform 200ms ease-out; }
+.refit-header--landing[data-hidden]:not(:has(:focus-visible)) { transform: translateY(-100%); }
+@media (prefers-reduced-motion: reduce) {
+    .refit-header--landing { transition: none; }
+}
+
 .header-container {
     width: 100%;
     max-width: 1512px;

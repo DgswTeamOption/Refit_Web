@@ -22,6 +22,6 @@ export function Heading({ section }) {
     );
 }
 
-export function StartLink({ children = '리핏 시작하기', className = '' }) {
-    return <Link to="/signup" className={'ri-start-link ' + className}>{children}<span aria-hidden="true">↗</span></Link>;
+export function StartLink({ children = '리핏 시작하기', className = '', arrow = '→' }) {
+    return <Link to="/signup" className={'ri-start-link ' + className}>{children}<span aria-hidden="true">{arrow}</span></Link>;
 }
