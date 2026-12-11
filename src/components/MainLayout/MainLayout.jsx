@@ -44,7 +44,7 @@ export default function MainLayout() {
 
     return (
         <div className="global-site">
-            <Header isLoggedIn={isLoggedIn} showServiceMenu onLogoClick={() => navigate(homePath)} />
+            <Header isLoggedIn={isLoggedIn} showServiceMenu isLandingPage={pathname === '/'} onLogoClick={() => navigate(homePath)} />
             <Outlet />
             {showTeacherChatbot && (
                 <Suspense fallback={null}>

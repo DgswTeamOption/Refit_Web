@@ -19,6 +19,17 @@ export default function IntroPhone({ attendance = false, complete = false, eager
                         {complete ? '✓ 출석 완료' : 'NFC 태그하기'}
                     </span>
                 )}
+                {attendance && complete && (
+                    <div className="ri-nfc-demo" aria-hidden="true">
+                        <span className="ri-handset__action ri-nfc-ready">NFC 출석하기</span>
+                        <div className="ri-nfc-dim" />
+                        <div className="ri-nfc-sheet">
+                            <i className="ri-nfc-phone-back" />
+                            <strong>NFC 태그하기</strong>
+                            <small>휴대폰 뒷면을 리핏 태그에<br />가까이 대고 잠시 기다려 주세요</small>
+                        </div>
+                    </div>
+                )}
             </div>
         </div>
     );
