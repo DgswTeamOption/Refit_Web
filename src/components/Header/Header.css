@@ -269,14 +269,13 @@
 .notification-list {
     display: flex;
     flex-direction: column;
-    max-height: 360px;
+    max-height: min(360px, 55vh);
     overflow-y: auto;
 }
 
 .notification-item {
     padding: 12px 20px;
     border-bottom: 1px solid #F0F0F0;
-    cursor: pointer;
     transition: background-color 0.15s ease;
     user-select: none;
 }
@@ -293,6 +292,24 @@
     display: flex;
     align-items: flex-start;
     gap: 8px;
+}
+
+.notification-read-btn {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    text-align: left;
+    background: none;
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+}
+
+.notification-read-btn:disabled {
+    cursor: default;
 }
 
 .unread-dot {
@@ -357,15 +374,29 @@
     transition: color 0.15s ease;
 }
 
-.notification-delete-btn:hover {
+.notification-delete-btn:enabled:hover {
     color: #555555;
 }
 
-.notification-empty {
-    padding: 24px 20px;
+.notification-delete-btn:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.notification-status {
+    padding: 18px 20px;
     text-align: center;
     color: #767B81;
     font-size: 13px;
+}
+
+.notification-retry-btn {
+    margin-left: 8px;
+}
+
+.mark-all-read-btn:disabled {
+    cursor: default;
+    opacity: 0.55;
 }
 
 /* 프로필 팝업 */

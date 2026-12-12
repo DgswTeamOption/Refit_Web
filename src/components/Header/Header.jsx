@@ -1,33 +1,14 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import './Header.css';
+import useNotificationFeed from './useNotificationFeed.js';
 import bellIcon from '../../assets/bell.svg';
-import notificationApi from '../../api/notificationApi';
 import { fetchCurrentUserProfile, isAuthenticatedSession, logoutAuthSession } from '../../utils/auth';
 import { resolveImageUrl } from '../../utils/imageUrl.js';
 
-const NOTIFICATION_TYPE_LABELS = {
-    ABSENCE: '결석 알림',
-    ABSENCE_REQUEST: '결석 신청',
-    ABSENCE_APPROVED: '결석 승인',
-    ABSENCE_REJECTED: '결석 거절',
-    MAKEUP: '보강 알림',
-    MAKEUP_REQUEST: '보강 신청',
-    MAKEUP_APPROVED: '보강 승인',
-    MAKEUP_REJECTED: '보강 거절',
-    NOTICE: '공지사항',
-    ATTENDANCE: '출결 알림',
-};
-
-function formatNotificationType(type) {
-    if (!type) return '알림';
-    const key = String(type).trim().toUpperCase();
-    return NOTIFICATION_TYPE_LABELS[key] || type;
-}
-
 function formatRelativeTime(isoString) {
-    if (!isoString) return '';
-    const date = new Date(isoString);
+    if (typeof isoString !== 'string' || !isoString) return '';
+    const date = new Date(isoString.replace(' ', 'T'));
     if (Number.isNaN(date.getTime())) return '';
 
     const diffMs = Date.now() - date.getTime();
@@ -41,16 +22,6 @@ function formatRelativeTime(isoString) {
     const month = String(date.getMonth() + 1).padStart(2, '0');
     const day = String(date.getDate()).padStart(2, '0');
     return `${month}.${day}`;
-}
-
-function mapNotificationFromApi(item) {
-    return {
-        id: item.notificationId ?? item.id,
-        title: formatNotificationType(item.notificationType),
-        description: item.message || '',
-        createdAt: formatRelativeTime(item.createdAt),
-        isUnread: item.isRead === false,
-    };
 }
 
 function DefaultProfileAvatar({ className = 'header-profile-icon' }) {
@@ -75,7 +46,6 @@ function DefaultProfileAvatar({ className = 'header-profile-icon' }) {
 const Header = ({
     isLoggedIn: isLoggedInProp,
     userName = '학생1',
-    initialNotifications = [],
     showServiceMenu = true,
     isLandingPage = false,
     onLogoClick,
@@ -91,8 +61,9 @@ const Header = ({
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [profileName, setProfileName] = useState(userName);
     const [profileImageUrl, setProfileImageUrl] = useState('');
-    const [notifications, setNotifications] = useState(initialNotifications);
-    const [isLoadingNotifications, setIsLoadingNotifications] = useState(false);
+    const {
+        items: notifications, loaded, loadFailed, actionError, actionPending, refresh, markRead, remove,
+    } = useNotificationFeed(isLoggedIn, isNotificationOpen);
 
     const [headerHidden, setHeaderHidden] = useState(false);
     const headerRef = useRef(null);
@@ -166,34 +137,6 @@ const Header = ({
         };
     }, [isLoggedIn, userName]);
 
-    const fetchNotifications = async (signal) => {
-        if (!isLoggedIn) return;
-        setIsLoadingNotifications(true);
-        try {
-            const pageData = await notificationApi.getNotifications({ page: 0, size: 20, signal });
-            const list = Array.isArray(pageData?.content)
-                ? pageData.content
-                : Array.isArray(pageData)
-                    ? pageData
-                    : [];
-            setNotifications(list.map(mapNotificationFromApi));
-        } catch {
-            // 알림 조회 실패 시 기존 목록 유지
-        } finally {
-            setIsLoadingNotifications(false);
-        }
-    };
-
-    useEffect(() => {
-        if (!isLoggedIn) return undefined;
-
-        const controller = new AbortController();
-        fetchNotifications(controller.signal);
-
-        return () => controller.abort();
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [isLoggedIn]);
-
     const unreadCount = notifications.filter((item) => item.isUnread).length;
 
     useEffect(() => {
@@ -222,49 +165,13 @@ const Header = ({
     }, []);
 
     const toggleNotification = () => {
-        const nextOpen = !isNotificationOpen;
-        setIsNotificationOpen(nextOpen);
+        setIsNotificationOpen((prev) => !prev);
         setIsProfileOpen(false);
-        if (nextOpen) {
-            fetchNotifications();
-        }
     };
 
     const toggleProfile = () => {
         setIsProfileOpen((prev) => !prev);
         setIsNotificationOpen(false);
-    };
-
-    const handleMarkAllRead = async () => {
-        if (unreadCount === 0) return;
-        setNotifications((prev) => prev.map((item) => ({ ...item, isUnread: false })));
-        try {
-            await notificationApi.markAllAsRead();
-        } catch {
-            fetchNotifications();
-        }
-    };
-
-    const handleNotificationClick = async (notification) => {
-        if (!notification?.isUnread) return;
-        setNotifications((prev) =>
-            prev.map((item) => (item.id === notification.id ? { ...item, isUnread: false } : item))
-        );
-        try {
-            await notificationApi.markAsRead(notification.id);
-        } catch {
-            fetchNotifications();
-        }
-    };
-
-    const handleDeleteNotification = async (event, id) => {
-        event.stopPropagation();
-        setNotifications((prev) => prev.filter((item) => item.id !== id));
-        try {
-            await notificationApi.deleteNotification(id);
-        } catch {
-            fetchNotifications();
-        }
     };
 
     const handleLogoClick = onLogoClick || (() => navigate(isLoggedIn ? '/student' : '/'));
@@ -319,7 +226,7 @@ const Header = ({
                                     type="button"
                                     className={`header-icon-btn notification-btn ${isNotificationOpen ? 'active' : ''}`}
                                     onClick={toggleNotification}
-                                    aria-label="알림 확인"
+                                    aria-label={unreadCount > 0 ? '읽지 않은 알림 있음' : '알림 확인'}
                                     aria-expanded={isNotificationOpen}
                                 >
                                     <img src={bellIcon} alt="알림 아이콘" className="header-bell-icon" />
@@ -334,56 +241,69 @@ const Header = ({
                                                 <button
                                                     type="button"
                                                     className="mark-all-read-btn"
-                                                    onClick={handleMarkAllRead}
+                                                    disabled={actionPending}
+                                                    onClick={() => markRead()}
                                                 >
                                                     모두 읽음
                                                 </button>
                                             )}
                                         </div>
+                                        {loadFailed && (
+                                            <div className="notification-status" role="status">
+                                                알림을 불러오지 못했습니다.
+                                                <button
+                                                    type="button"
+                                                    className="mark-all-read-btn notification-retry-btn"
+                                                    onClick={refresh}
+                                                >
+                                                    다시 시도
+                                                </button>
+                                            </div>
+                                        )}
+                                        {actionError && (
+                                            <div className="notification-status" role="status">
+                                                {actionError}
+                                            </div>
+                                        )}
                                         <div className="notification-list">
-                                            {isLoadingNotifications && notifications.length === 0 ? (
-                                                <div className="notification-empty">
-                                                    알림을 불러오는 중...
-                                                </div>
-                                            ) : notifications.length > 0 ? (
-                                                notifications.map((item) => (
-                                                    <div
-                                                        key={item.id}
-                                                        className={`notification-item ${item.isUnread ? 'unread' : ''}`}
-                                                        onClick={() => handleNotificationClick(item)}
-                                                        role="button"
-                                                        tabIndex={0}
-                                                        onKeyDown={(e) => {
-                                                            if (e.key === 'Enter' || e.key === ' ') {
-                                                                handleNotificationClick(item);
-                                                            }
-                                                        }}
-                                                    >
+                                            {notifications.map((item) => {
+                                                const displayedTime = formatRelativeTime(item.createdAt);
+                                                return (
+                                                    <div className="notification-item" key={item.id}>
                                                         <div className="notification-item-row">
-                                                            <span className={`unread-dot ${item.isUnread ? 'visible' : 'hidden'}`} />
-                                                            <div className="notification-item-content">
-                                                                <div className="notification-item-top">
-                                                                    <span className="notification-item-title">{item.title}</span>
-                                                                    {item.createdAt && (
-                                                                        <span className="notification-item-time">{item.createdAt}</span>
-                                                                    )}
-                                                                </div>
-                                                                <p className="notification-item-desc">{item.description}</p>
-                                                            </div>
+                                                            <button
+                                                                type="button"
+                                                                className="notification-read-btn"
+                                                                disabled={actionPending || !item.isUnread}
+                                                                onClick={() => markRead(item.id)}
+                                                            >
+                                                                <span className={`unread-dot ${item.isUnread ? 'visible' : 'hidden'}`} aria-hidden="true" />
+                                                                <span className="notification-item-content">
+                                                                    <span className="notification-item-top">
+                                                                        <span className="notification-item-title">{item.title}</span>
+                                                                        {displayedTime && (
+                                                                            <span className="notification-item-time">{displayedTime}</span>
+                                                                        )}
+                                                                    </span>
+                                                                    <span className="notification-item-desc">{item.description}</span>
+                                                                </span>
+                                                            </button>
                                                             <button
                                                                 type="button"
                                                                 className="notification-delete-btn"
-                                                                onClick={(e) => handleDeleteNotification(e, item.id)}
+                                                                disabled={actionPending}
+                                                                onClick={() => remove(item.id)}
                                                                 aria-label="알림 삭제"
                                                             >
                                                                 ×
                                                             </button>
                                                         </div>
                                                     </div>
-                                                ))
-                                            ) : (
-                                                <div className="notification-empty">
-                                                    새로운 알림이 없습니다.
+                                                );
+                                            })}
+                                            {!loadFailed && notifications.length === 0 && (
+                                                <div className="notification-status" role="status">
+                                                    {loaded ? '새로운 알림이 없습니다.' : '알림을 불러오는 중입니다.'}
                                                 </div>
                                             )}
                                         </div>

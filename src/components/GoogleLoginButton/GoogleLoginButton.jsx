@@ -4,6 +4,10 @@ import { useEffect, useRef, useState } from "react";
 const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || "";
 const runtimeKey = "__refitGoogleIdentityRuntime";
 const scriptId = "google-identity-services-script";
+const MAX_BUTTON_WIDTH = 400;
+const STANDARD_MIN_WIDTH = 200;
+// 개인화 iframe의 여유 영역은 버튼의 설정 너비에 포함되지 않을 수 있다.
+const WIDGET_HORIZONTAL_GUTTER = 24;
 
 function getRuntime() {
   if (typeof window === "undefined") return null;
@@ -75,7 +79,7 @@ function GoogleLoginButtonContent({ onIdToken, onError }) {
   const containerRef = useRef(null);
   const callbackRef = useRef({ onIdToken, onError });
   const ownerRef = useRef({});
-  const [buttonWidth, setButtonWidth] = useState(400);
+  const [buttonWidth, setButtonWidth] = useState(0);
   const [scriptLoaded, setScriptLoaded] = useState(false);
 
   callbackRef.current = { onIdToken, onError };
@@ -143,16 +147,16 @@ function GoogleLoginButtonContent({ onIdToken, onError }) {
     if (!container) return undefined;
 
     const resizeButton = () => {
-      const availableWidth = Math.floor(container.getBoundingClientRect().width);
-      if (availableWidth > 0) {
-        setButtonWidth((currentWidth) => {
-          const nextWidth = Math.min(400, availableWidth);
-          return currentWidth === nextWidth ? currentWidth : nextWidth;
-        });
-      }
+      const availableWidth = Math.max(0, container.clientWidth - WIDGET_HORIZONTAL_GUTTER);
+      setButtonWidth(Math.min(MAX_BUTTON_WIDTH, availableWidth));
     };
 
     resizeButton();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", resizeButton);
+      return () => window.removeEventListener("resize", resizeButton);
+    }
+
     const observer = new ResizeObserver(resizeButton);
     observer.observe(container);
     return () => observer.disconnect();
@@ -160,21 +164,25 @@ function GoogleLoginButtonContent({ onIdToken, onError }) {
 
   useEffect(() => {
     const container = containerRef.current;
-    if (!scriptLoaded || !container || !window.google?.accounts?.id) return undefined;
+    if (!scriptLoaded || !container || !buttonWidth || !window.google?.accounts?.id) return undefined;
 
-    container.replaceChildren();
-    window.google.accounts.id.renderButton(container, {
-      type: "standard",
+    // 분리된 호스트에 렌더링해 이전 iframe의 지연 응답이 새 버튼을 덮지 않게 한다.
+    const buttonHost = document.createElement("div");
+    buttonHost.className = "google-login-render-target";
+    container.replaceChildren(buttonHost);
+    const isCompact = buttonWidth < STANDARD_MIN_WIDTH;
+    window.google.accounts.id.renderButton(buttonHost, {
+      type: isCompact ? "icon" : "standard",
       theme: "outline",
       size: "large",
       shape: "rectangular",
       text: "continue_with",
       logo_alignment: "left",
       locale: "ko",
-      width: String(buttonWidth),
+      ...(isCompact ? {} : { width: String(buttonWidth) }),
     });
 
-    return () => container.replaceChildren();
+    return () => buttonHost.remove();
   }, [buttonWidth, scriptLoaded]);
 
   return <div ref={containerRef} className="google-login-wrap google-login-widget" />;

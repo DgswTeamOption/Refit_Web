@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import Calendar from '../../../components/Calendar/Calendar.jsx';
 import Button from '../../../components/Button/Button.jsx';
 import ClassBlock from '../../../components/ClassBlock/ClassBlock.jsx';
-import { INITIAL_TEACHER_CLASSES } from '../classData.js';
+import { getClassBannerColor } from '../../../utils/classBannerColor.js';
 import { getMonthlyCalendar } from '../../../api/teacher.js';
 import {
     getTeacherClasses,
@@ -16,14 +16,16 @@ import { currentPeriod, markCalendarDate } from '../teacherViewData.js';
 import './Overview.css';
 
 const MAX_VISIBLE_CLASSES = 4;
-const CLASS_COLORS = [...new Set(INITIAL_TEACHER_CLASSES.map(({ color }) => color))];
-function formatClassList(list = []) {
-    return list.map((item, index) => ({
+
+function formatClassItem(item) {
+    const id = item.id ?? item.classroomId ?? item.classroom_id;
+    return {
         ...item,
+        id,
         title: item.name,
         bannerImageUrl: item.bannerImageUrl || item.banner_image_url || item.imageUrl || item.image_url || '',
-        color: CLASS_COLORS[index % CLASS_COLORS.length],
-    }));
+        color: getClassBannerColor(id, item.color),
+    };
 }
 
 export default function Overview({ hidden }) {
@@ -46,7 +48,7 @@ export default function Overview({ hidden }) {
         async function fetchClasses() {
             try {
                 const data = await getTeacherClasses();
-                setClasses(formatClassList(data));
+                setClasses((data ?? []).map(formatClassItem));
             } catch (error) {
                 console.error('수업 목록 조회 실패:', error);
             }
@@ -172,7 +174,7 @@ export default function Overview({ hidden }) {
             const created = await createTeacherClass({ name: classTitle, bannerImageId });
             uploadedFileId = null;
 
-            setClasses((previous) => formatClassList([created, ...previous]));
+            setClasses((previous) => [formatClassItem(created), ...previous]);
             setTitle('');
             setTitleError('');
             setBannerFile(null);

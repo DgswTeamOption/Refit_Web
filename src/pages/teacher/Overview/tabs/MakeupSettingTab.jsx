@@ -10,6 +10,8 @@ import {
   getClassStudents,
 } from "../../../../api/overviewApi";
 
+const EDIT_LOCK_MESSAGE = "수정할 수 없는 보강 가능 시간입니다.";
+
 function normalizeValidId(value) {
   if (value === undefined || value === null) return "";
   const str = String(value).trim();
@@ -158,7 +160,13 @@ function mapAvailabilityItem(item, index, scheduleLabels) {
   };
 }
 
-function SettingTable({ availableList, loading, error, onEdit, onDelete }) {
+function mapAvailabilityList(response, schedules) {
+  const scheduleLabels = new Map(schedules.map(({ id, label }) => [id, label]));
+  return extractList(response, ["availabilities", "content", "items", "list"])
+    .map((item, index) => mapAvailabilityItem(item, index, scheduleLabels));
+}
+
+function SettingTable({ availableList, loading, error, actionsDisabled, onEdit, onDelete }) {
   return (
     <div className="table-wrapper">
       <table className="setting-table">
@@ -194,25 +202,29 @@ function SettingTable({ availableList, loading, error, onEdit, onDelete }) {
                 </td>
                 <td>{item.capacity}명</td>
                 <td>
-                  <div className="action-buttons">
-                    <Button
-                      text="수정"
-                      color="lightGray"
-                      width={60}
-                      disabled={!item.canChangeTime}
-                      onClick={() => onEdit(item)}
-                    />
-                    <Button
-                      text="삭제"
-                      color="red"
-                      width={60}
-                      disabled={!item.canDelete}
-                      onClick={() => onDelete(item.id)}
-                    />
+                  <div className="makeup-setting-actions">
+                    <div className="action-buttons">
+                      <Button
+                        text="수정"
+                        color="lightGray"
+                        width={60}
+                        disabled={actionsDisabled || !item.canChangeTime}
+                        onClick={() => onEdit(item)}
+                      />
+                      <Button
+                        text="삭제"
+                        color="red"
+                        width={60}
+                        disabled={actionsDisabled || !item.canDelete}
+                        onClick={() => onDelete(item.id)}
+                      />
+                    </div>
+                    {!item.canChangeTime && (
+                      <p className="makeup-setting-lock-note">
+                        {item.lockReason || EDIT_LOCK_MESSAGE}
+                      </p>
+                    )}
                   </div>
-                  {item.lockReason && !item.canChangeTime && (
-                    <small>{item.lockReason}</small>
-                  )}
                 </td>
               </tr>
             ))
@@ -244,7 +256,11 @@ export default function MakeupSettingTab({ classId, classroomId }) {
   const [error, setError] = useState("");
   const [scheduleError, setScheduleError] = useState("");
   const [actionError, setActionError] = useState("");
+  const [checkingEdit, setCheckingEdit] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const editingItem = availableList.find((item) => item.id === editingId);
+  const isEditingLocked = editingId !== null && !editingItem?.canChangeTime;
 
   const fetchAvailabilities = useCallback(async () => {
     if (!resolvedClassId) {
@@ -281,16 +297,7 @@ export default function MakeupSettingTab({ classId, classroomId }) {
       }
 
       if (availabilityResult.status === "fulfilled") {
-        const list = extractList(availabilityResult.value, [
-          "availabilities",
-          "content",
-          "items",
-          "list",
-        ]);
-        const scheduleLabels = new Map(mappedSchedules.map((item) => [item.id, item.label]));
-        setAvailableList(
-          list.map((item, index) => mapAvailabilityItem(item, index, scheduleLabels))
-        );
+        setAvailableList(mapAvailabilityList(availabilityResult.value, mappedSchedules));
       } else {
         setError(availabilityResult.reason?.message || "보강 가능 시간을 불러오지 못했습니다.");
         setAvailableList([]);
@@ -314,28 +321,53 @@ export default function MakeupSettingTab({ classId, classroomId }) {
     setSaveMessage("");
   };
 
-  const handleEdit = (item) => {
-    if (!item.canChangeTime || submitting) return;
-    setEditingId(item.id);
-    setSelectedScheduleId(item.scheduleId);
-    const schedule = scheduleOptions.find((option) => option.id === item.scheduleId);
-    setScheduleSearch(schedule?.label || item.scheduleLabel || "");
-    setSchedulePickerOpen(false);
-    setSettingDateTime(
-      item.date && item.startTime ? `${item.date}T${item.startTime}` : ""
-    );
-    setCapacity(
-      Math.max(Number(item.minCapacity) || 1, Number(item.capacity) || 1)
-    );
-    setSaveMessage("");
+  const refreshAvailabilityItem = async (id) => {
+    const response = await getMakeupAvailabilities({ class_id: resolvedClassId });
+    const currentList = mapAvailabilityList(response, scheduleOptions);
+    setAvailableList(currentList);
+    return currentList.find((item) => item.id === id);
+  };
+
+  const handleEdit = async (item) => {
+    if (!item.canChangeTime || submitting || checkingEdit) return;
+
+    setCheckingEdit(true);
+    setActionError("");
+    try {
+      const currentItem = await refreshAvailabilityItem(item.id);
+      if (!currentItem) {
+        setActionError("보강 가능 시간을 찾을 수 없습니다.");
+        return;
+      }
+      if (!currentItem.canChangeTime) return;
+
+      setEditingId(currentItem.id);
+      setSelectedScheduleId(currentItem.scheduleId);
+      setScheduleSearch(currentItem.scheduleLabel);
+      setSchedulePickerOpen(false);
+      setSettingDateTime(
+        currentItem.date && currentItem.startTime
+          ? `${currentItem.date}T${currentItem.startTime}`
+          : ""
+      );
+      setCapacity(
+        Math.max(Number(currentItem.minCapacity) || 1, Number(currentItem.capacity) || 1)
+      );
+      setSaveMessage("");
+    } catch (err) {
+      setActionError(err.message || "보강 가능 시간의 상태를 확인하지 못했습니다.");
+    } finally {
+      setCheckingEdit(false);
+    }
   };
 
   const handleSave = async () => {
-    if (submitting) return;
-    if (editingId !== null && !editingItem?.canChangeTime) {
-      setSaveMessage(editingItem?.lockReason || "이 보강 가능 시간을 수정할 수 없습니다.");
+    if (submitting || checkingEdit || (editingId !== null && loading)) return;
+    if (isEditingLocked) {
+      setSaveMessage(editingItem?.lockReason || EDIT_LOCK_MESSAGE);
       return;
     }
+
     setSaveMessage("");
     const scheduleIdNumber = Number(selectedScheduleId);
     if (
@@ -345,12 +377,7 @@ export default function MakeupSettingTab({ classId, classroomId }) {
       setSaveMessage("연결할 수업 일정을 선택해주세요.");
       return;
     }
-    const minCapacity =
-      editingId !== null
-        ? Number(
-            availableList.find((item) => item.id === editingId)?.minCapacity
-          ) || 1
-        : 1;
+    const minCapacity = Number(editingItem?.minCapacity) || 1;
     const [makeupDate, makeupTimeValue] = settingDateTime.split("T");
     if (
       !makeupDate ||
@@ -376,6 +403,12 @@ export default function MakeupSettingTab({ classId, classroomId }) {
     setSubmitting(true);
     try {
       if (editingId !== null) {
+        // 편집 화면을 연 뒤에도 보강 신청 상태가 바뀔 수 있다.
+        const currentItem = await refreshAvailabilityItem(editingId);
+        if (!currentItem?.canChangeTime) {
+          setSaveMessage(currentItem?.lockReason || EDIT_LOCK_MESSAGE);
+          return;
+        }
         await updateMakeupAvailability(editingId, payload);
       } else {
         await createMakeupAvailability({
@@ -394,7 +427,6 @@ export default function MakeupSettingTab({ classId, classroomId }) {
     }
   };
 
-  const editingItem = availableList.find((item) => item.id === editingId);
   const scheduleSearchTokens = scheduleSearch
     .trim()
     .toLocaleLowerCase("ko-KR")
@@ -414,7 +446,7 @@ export default function MakeupSettingTab({ classId, classroomId }) {
   };
 
   const handleDelete = async (id) => {
-    if (!availableList.find((item) => item.id === id)?.canDelete) return;
+    if (submitting || checkingEdit || !availableList.find((item) => item.id === id)?.canDelete) return;
     setActionError("");
     try {
       await deleteMakeupAvailability(id);
@@ -498,7 +530,7 @@ export default function MakeupSettingTab({ classId, classroomId }) {
                 aria-label="보강 날짜"
                 value={makeupDateValue}
                 className="form-control makeup-date-control"
-                disabled={editingId !== null && editingItem?.canChangeTime === false}
+                disabled={isEditingLocked}
                 onChange={(e) => updateMakeupDateTime("date", e.target.value)}
               />
               <input
@@ -506,7 +538,7 @@ export default function MakeupSettingTab({ classId, classroomId }) {
                 aria-label="보강 시간"
                 value={makeupTimeValue}
                 className="form-control makeup-time-control"
-                disabled={editingId !== null && editingItem?.canChangeTime === false}
+                disabled={isEditingLocked}
                 onChange={(e) => updateMakeupDateTime("time", e.target.value)}
               />
             </div>
@@ -518,6 +550,7 @@ export default function MakeupSettingTab({ classId, classroomId }) {
               min={editingId !== null ? editingItem?.minCapacity || 1 : 1}
               step="1"
               value={capacity}
+              disabled={isEditingLocked}
               onChange={(e) => {
                 setCapacity(e.target.value);
                 setSaveMessage("");
@@ -530,9 +563,13 @@ export default function MakeupSettingTab({ classId, classroomId }) {
               text={submitting ? "저장 중" : editingId !== null ? "수정" : "저장"}
               color="blue"
               width={90}
-              disabled={submitting || (editingId === null
-                ? !selectedScheduleId || scheduleOptions.length === 0
-                : !editingItem?.canChangeTime)}
+              disabled={
+                submitting ||
+                checkingEdit ||
+                isEditingLocked ||
+                (editingId !== null && loading) ||
+                (editingId === null && (!selectedScheduleId || scheduleOptions.length === 0))
+              }
               onClick={handleSave}
             />
             {editingId !== null && (
@@ -568,6 +605,7 @@ export default function MakeupSettingTab({ classId, classroomId }) {
           availableList={availableList}
           loading={loading}
           error={error}
+          actionsDisabled={checkingEdit || submitting}
           onEdit={handleEdit}
           onDelete={handleDelete}
         />
