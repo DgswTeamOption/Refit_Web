@@ -271,3 +271,16 @@
         justify-content: center;
     }
 }
+
+.global-site:has(.ri-story) .footer-top { flex-wrap: wrap; }
+.global-site:has(.ri-story) .footer-developer-col { min-width: 0; }
+@media (max-width: 1279px) {
+    .global-site:has(.ri-story) .footer-vertical-divider { display: none; }
+    .global-site:has(.ri-story) .footer-nav-groups { flex-wrap: wrap; gap: clamp(20px, 3vw, 36px); }
+    .global-site:has(.ri-story) .dev-grid { grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); }
+    .global-site:has(.ri-story) .footer-developer-col { flex: 1 1 312px; }
+}
+@media (max-width: 768px) {
+    .global-site:has(.ri-story) .footer-nav-groups { width: 100%; }
+    .global-site:has(.ri-story) .footer-developer-col { flex: auto; }
+}

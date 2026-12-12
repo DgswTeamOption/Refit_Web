@@ -6,11 +6,11 @@ function NfcTag() {
     return (
         <div className="ri-tag" aria-hidden="true">
             <div className="ri-tag__face">
-                <img src="/logo.svg" alt="" width="48" height="23" />
-                <svg viewBox="0 0 64 36" fill="none" stroke="currentColor" strokeWidth="3.5" strokeLinecap="round">
-                    <path d="M9 14 Q32 -7 55 14 M16 20 Q32 5 48 20 M23 26 Q32 17 41 26 M31 32h2" />
+                <svg viewBox="0 0 40 25" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round">
+                    <path d="M2.8 12a21 21 0 0 1 34.4 0 M7.7 15.4a15 15 0 0 1 24.6 0 M12.6 18.8a9 9 0 0 1 14.8 0" />
+                    <circle cx="20" cy="23" r="1.15" fill="currentColor" stroke="none" />
                 </svg>
-                <span>NFC</span>
+                <img src="/logo.svg" alt="" width="48" height="23" />
             </div>
         </div>
     );

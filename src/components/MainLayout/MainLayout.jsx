@@ -40,7 +40,8 @@ export default function MainLayout() {
         : activeRole === 'student'
             ? '/student'
             : '/';
-    const showFooter = !isLoggedIn && !isTeacherPage && !isStudentPage && pathname !== '/personal-info';
+    const showFooter = pathname === '/'
+        || (!isLoggedIn && !isTeacherPage && !isStudentPage && pathname !== '/personal-info');
 
     return (
         <div className="global-site">

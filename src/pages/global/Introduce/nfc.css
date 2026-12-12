@@ -33,18 +33,18 @@
 .ri-tag {
     position: relative; height: 100%; aspect-ratio: 1; transform-style: preserve-3d;
     transform: rotateX(32deg) rotateZ(-13deg); border-radius: 50%;
-    box-shadow: 3px 9px 0 #8499a5, 4px 12px 1px #657c8a, 6px 26px 23px #07141d3b;
-    background: #dce7ed;
+    background: #fafbfc;
+    box-shadow: 1px 3px 0 #f3f4f5, 2px 5px 0 #ebeef0, 2.4px 7.2px 0 #e2e5e8,
+        3px 13px 12px -5px rgb(50 55 60 / 10%), 5px 18px 22px -7px rgb(50 55 60 / 8%);
 }
 .ri-tag__face {
-    position: absolute; inset: 0; border-radius: 50%; border: 1px solid #ebf4f8;
-    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3%;
-    box-shadow: inset 1px 2px 2px #fff, inset -3px -4px 8px #c6d3dd;
-    background: linear-gradient(145deg, #fff 5%, #f0f6fa 68%, #d5e4ed); color: #236996;
+    position: absolute; inset: 0; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5%;
+    background: linear-gradient(145deg, #fff 8%, #fafbfb 64%, #f4f5f6);
+    color: var(--ri-blue);
 }
-.ri-tag__face img { width: 34%; height: auto; }
-.ri-tag__face svg { width: 31%; height: 23%; }
-.ri-tag__face span { font-size: clamp(8px, 0.7vw, 11px); font-weight: 700; letter-spacing: .12em; }
+.ri-tag__face svg { display: block; width: 27%; height: auto; }
+.ri-tag__face img { display: block; width: 24%; height: auto; }
 
 .ri-nfc-demo { display: none; position: absolute; inset: 0; pointer-events: none; }
 .ri-story[data-pinned] .ri-nfc-demo { display: block; }
