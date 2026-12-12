@@ -52,7 +52,7 @@ function addStartGuide(tl, guide) {
 
 export function mountStory(root) {
     const media = gsap.matchMedia();
-    media.add('(min-width: 901px) and (min-height: 720px) and (prefers-reduced-motion: no-preference)', () => {
+    function pinScenes() {
         const stage = root.querySelector('.ri-story-stage');
         const panels = scenes.map(([id]) => root.querySelector('#' + id));
         const closing = stage.querySelector('.ri-closing');
@@ -82,7 +82,7 @@ export function mountStory(root) {
         gsap.set(aiReply, { autoAlpha: 0, y: 0 });
         gsap.set(aiCards, { autoAlpha: 0, y: 8 });
         gsap.set('.ri-dialog li', { autoAlpha: 0, y: 18 });
-        const tl = gsap.timeline({ defaults: { ease: 'none' }, onUpdate() { syncAccess(this.time()); } });
+        const tl = gsap.timeline({ paused: true, defaults: { ease: 'none' }, onUpdate() { syncAccess(this.time()); } });
         syncAccess(0);
         scenes.forEach(([id, at, color], index) => {
             tl.addLabel(id, at);
@@ -92,7 +92,7 @@ export function mountStory(root) {
             const start = at - transition;
             tl.to(stage, { backgroundColor: color, duration: transition }, start)
                 .to(previous, { y: -28, autoAlpha: 0, duration: transition * .54 }, start)
-                .fromTo(panel, { y: 36, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: transition * .68 }, start + transition * .32);
+                .fromTo(panel, { y: 36, autoAlpha: 0 }, { y: 0, autoAlpha: 1, duration: transition * .46 }, start + transition * .54);
         });
         const records = stage.querySelector('.ri-records');
         const pointer = records.querySelector('.ri-demo-cursor');
@@ -137,15 +137,109 @@ export function mountStory(root) {
                 autoAlpha: 1, y: 0, duration: .25,
             })
             .to({}, { duration: holdDuration });
+        tl.addLabel('closing', coverStart + coverDuration);
+        // Keep scene content scrubbed, but let a handoff finish on its own clock.
+        const ranges = scenes.slice(1).map(([, end]) => [end - transition, end]);
+        ranges.push([coverStart, coverStart + coverDuration]);
+        const clock = { time: 0 };
+        let previousTime = 0;
+        let handoff;
+        let destination;
+        const driver = gsap.timeline({ onUpdate() {
+            const time = clock.time;
+            if (time === previousTime) return;
+            const forward = time > previousTime;
+            previousTime = time;
+            const range = ranges.find(([start, end]) => time > start && time < end);
+            if (range) {
+                const target = forward ? range[1] : range[0];
+                if (target === destination) return;
+                handoff?.kill();
+                destination = target;
+                tl.time(gsap.utils.clamp(range[0], range[1], tl.time()));
+                handoff = tl.tweenTo(target, { duration: .45, ease: 'sine.inOut' });
+            } else {
+                handoff?.kill();
+                destination = undefined;
+                tl.time(time);
+            }
+        } });
+        driver.fromTo(clock, { time: 0 }, { time: tl.duration(), duration: tl.duration(), ease: 'none' });
+        Object.entries(tl.labels).forEach(([id, time]) => driver.addLabel(id, time));
         ScrollTrigger.create({
-            id: 'intro-story', animation: tl, trigger: root, start: 'top top',
+            id: 'intro-story', animation: driver, trigger: root, start: 'top top',
             end: () => '+=' + (root.offsetHeight - stage.offsetHeight), scrub: true,
             invalidateOnRefresh: true,
         });
         return () => {
+            handoff?.kill();
             delete root.dataset.pinned;
             closing.inert = false;
             panels.forEach(panel => { panel.inert = false; });
+        };
+    }
+
+    media.add('(prefers-reduced-motion: no-preference)', () => {
+        const contents = [...root.querySelectorAll('.ri-band > .ri-wrap')];
+        const viewport = root.querySelector('.ri-story-stage');
+        const sections = [...viewport.children];
+        let pinned;
+        let frame;
+        let width = window.innerWidth;
+        let height = window.innerHeight;
+        let reading;
+        function remember() {
+            if (width !== window.innerWidth || height !== window.innerHeight) return;
+            const bounds = root.getBoundingClientRect();
+            if (bounds.top > 0 || bounds.bottom < height / 2) {
+                reading = undefined;
+                return;
+            }
+            const trigger = pinned && ScrollTrigger.getById('intro-story');
+            const section = trigger ? sections.find(el => !el.inert)
+                : sections.find(el => el.getBoundingClientRect().bottom > height / 2);
+            reading = section && { section, progress: trigger ? trigger.progress : null };
+        }
+        function measure() {
+            const available = parseFloat(getComputedStyle(viewport).minBlockSize);
+            const fits = contents.every(el => el.offsetHeight + 48 <= available);
+            const resized = width !== window.innerWidth || height !== window.innerHeight;
+            const location = reading;
+            width = window.innerWidth;
+            height = window.innerHeight;
+            if (fits && !pinned) {
+                pinned = gsap.context(pinScenes, root);
+                if (location) {
+                    const story = ScrollTrigger.getById('intro-story');
+                    story.refresh();
+                    window.scrollTo({ top: story.labelToScroll(location.section.id || 'closing'), behavior: 'instant' });
+                }
+            } else if (!fits && pinned) {
+                pinned.revert();
+                pinned = undefined;
+                location?.section.scrollIntoView({ behavior: 'instant', block: 'start' });
+            } else if (pinned && resized && location?.progress != null) {
+                const story = ScrollTrigger.getById('intro-story');
+                story.refresh();
+                window.scrollTo({ top: story.start + location.progress * (story.end - story.start), behavior: 'instant' });
+            }
+            remember();
+        }
+        function schedule() {
+            cancelAnimationFrame(frame);
+            frame = requestAnimationFrame(measure);
+        }
+        measure();
+        const observer = new ResizeObserver(schedule);
+        contents.forEach(el => observer.observe(el));
+        window.addEventListener('scroll', remember, { passive: true });
+        window.addEventListener('resize', schedule);
+        return () => {
+            observer.disconnect();
+            window.removeEventListener('scroll', remember);
+            window.removeEventListener('resize', schedule);
+            cancelAnimationFrame(frame);
+            pinned?.revert();
         };
     }, root);
     return () => media.revert();
