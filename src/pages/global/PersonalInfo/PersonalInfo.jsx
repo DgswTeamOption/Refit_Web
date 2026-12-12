@@ -11,11 +11,18 @@ import { resolveImageUrl } from "../../../utils/imageUrl.js";
 import "./PersonalInfo.css";
 
 function normalizeProfile(data, fallback = {}) {
+  const rawPhoto =
+    data?.profileImageUrl ||
+    data?.profile_image_url ||
+    data?.imageUrl ||
+    data?.image_url ||
+    fallback.photo ||
+    "";
   return {
     id: data?.id ?? fallback.id ?? null,
-    name: data?.name ?? fallback.name ?? "",
-    email: data?.emailId ?? data?.email_id ?? data?.email ?? fallback.email ?? "",
-    photo: resolveImageUrl(data) || resolveImageUrl(fallback.photo),
+    name: data?.name || fallback.name || "",
+    email: data?.emailId || data?.email_id || data?.email || fallback.email || "",
+    photo: resolveImageUrl(rawPhoto),
   };
 }
 
@@ -29,6 +36,7 @@ export default function PersonalInfo({ onNavigate }) {
   const [draftName, setDraftName] = useState("");
   const [pendingPhoto, setPendingPhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState("");
+  const [failedPhotoUrl, setFailedPhotoUrl] = useState("");
   const [verificationCode, setVerificationCode] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [message, setMessage] = useState("");
@@ -149,6 +157,14 @@ export default function PersonalInfo({ onNavigate }) {
       if (nextProfile.name) {
         localStorage.setItem("userName", nextProfile.name);
       }
+      window.dispatchEvent(
+        new CustomEvent("refit:profile-updated", {
+          detail: {
+            name: nextProfile.name,
+            photo: nextProfile.photo,
+          },
+        }),
+      );
       setDraftName(nextProfile.name);
       setPendingPhoto(null);
       setPhotoPreview("");
@@ -270,7 +286,15 @@ export default function PersonalInfo({ onNavigate }) {
         <section className="personal-view" aria-label="내 정보">
           <div className="personal-photo-column">
             <div className="personal-photo-circle">
-              {profile.photo ? <img src={profile.photo} alt="프로필 사진" /> : <span>사진</span>}
+              {profile.photo && failedPhotoUrl !== profile.photo ? (
+                <img
+                  src={profile.photo}
+                  alt="프로필 사진"
+                  onError={() => setFailedPhotoUrl(profile.photo)}
+                />
+              ) : (
+                <span>사진</span>
+              )}
             </div>
           </div>
           <div className="personal-values">

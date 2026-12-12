@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+    deleteNotification,
     fetchNotifications,
     markAllNotificationsRead,
     markNotificationRead,
@@ -9,8 +10,8 @@ const EMPTY_FEED = {
     items: [],
     loaded: false,
     loadFailed: false,
-    readFailed: false,
-    markingRead: false,
+    actionError: '',
+    actionPending: false,
 };
 
 export default function useNotificationFeed(enabled, open) {
@@ -24,11 +25,11 @@ export default function useNotificationFeed(enabled, open) {
         const controller = new AbortController();
         const { signal } = controller;
         let fetching = false;
-        let markingRead = false;
+        let actionPending = false;
         let revision = 0;
 
         const refresh = async () => {
-            if (signal.aborted || fetching || markingRead) return;
+            if (signal.aborted || fetching || actionPending) return;
 
             fetching = true;
             const requestRevision = revision;
@@ -44,45 +45,53 @@ export default function useNotificationFeed(enabled, open) {
                 }
             } finally {
                 fetching = false;
-                // Do not let an older list response overwrite a successful mark-as-read.
+                // 읽음이나 삭제 전에 시작한 조회 결과는 버린다.
                 if (!signal.aborted && revision !== requestRevision) void refresh();
             }
         };
 
-        const markRead = async (id = null) => {
-            if (signal.aborted || markingRead) return;
+        const updateFeed = async (request, updateItems, errorMessage) => {
+            if (signal.aborted || actionPending) return;
 
-            markingRead = true;
+            actionPending = true;
             revision += 1;
-            setFeed((prev) => ({ ...prev, markingRead: true, readFailed: false }));
+            setFeed((prev) => ({ ...prev, actionPending: true, actionError: '' }));
             try {
-                if (id === null) await markAllNotificationsRead(signal);
-                else await markNotificationRead(id, signal);
+                await request();
 
                 if (!signal.aborted) {
-                    setFeed((prev) => ({
-                        ...prev,
-                        items: prev.items.map((item) => id === null || item.id === id
-                            ? { ...item, isUnread: false }
-                            : item),
-                    }));
+                    setFeed((prev) => ({ ...prev, items: updateItems(prev.items) }));
                 }
             } catch {
-                if (!signal.aborted) setFeed((prev) => ({ ...prev, readFailed: true }));
+                if (!signal.aborted) setFeed((prev) => ({ ...prev, actionError: errorMessage }));
             } finally {
-                markingRead = false;
+                actionPending = false;
                 if (!signal.aborted) {
-                    setFeed((prev) => ({ ...prev, markingRead: false }));
+                    setFeed((prev) => ({ ...prev, actionPending: false }));
                     void refresh();
                 }
             }
         };
 
+        const markRead = (id = null) => updateFeed(
+            () => id === null ? markAllNotificationsRead(signal) : markNotificationRead(id, signal),
+            (items) => items.map((item) => id === null || item.id === id
+                ? { ...item, isUnread: false }
+                : item),
+            '읽음 처리에 실패했습니다. 다시 시도해 주세요.',
+        );
+
+        const remove = (id) => updateFeed(
+            () => deleteNotification(id, signal),
+            (items) => items.filter((item) => item.id !== id),
+            '알림 삭제에 실패했습니다. 다시 시도해 주세요.',
+        );
+
         const refreshWhenVisible = () => {
             if (document.visibilityState === 'visible') void refresh();
         };
 
-        actions.current = { refresh, markRead };
+        actions.current = { refresh, markRead, remove };
         void refresh();
         const intervalId = window.setInterval(refreshWhenVisible, 30_000);
         window.addEventListener('focus', refreshWhenVisible);
@@ -104,5 +113,6 @@ export default function useNotificationFeed(enabled, open) {
         ...feed,
         refresh: () => void actions.current?.refresh(),
         markRead: (id) => void actions.current?.markRead(id),
+        remove: (id) => void actions.current?.remove(id),
     };
 }

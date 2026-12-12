@@ -130,12 +130,15 @@ const APPROVAL_STATUS_MAP = {
 export const mapAbsenceFromApi = (item, fallback = {}) => {
     const rawStatus = String(item?.approval_status ?? item?.approvalStatus ?? item?.status ?? '').trim();
     const statusLabel = APPROVAL_STATUS_MAP[rawStatus.toUpperCase()] || rawStatus || fallback.status || '대기중';
-    const rawDate = calendarRecordDate(item) || extractIsoDate(fallback.rawDate);
+    const rawDate = calendarRecordDate(item) || extractIsoDate(fallback.rawDate)
+        || extractIsoDate(item?.created_at ?? item?.createdAt);
     return {
-        id: item?.id ?? item?.absenceId ?? item?.absence_id ?? fallback.id ?? [rawDate, statusLabel].join('-'),
+        id: item?.absenceId ?? item?.absence_id ?? item?.id ?? fallback.id ?? [rawDate, statusLabel].join('-'),
+        scheduleId: item?.scheduleId ?? item?.schedule_id ?? fallback.scheduleId ?? null,
         rawDate,
         date: formatToKoreanDate(rawDate) || fallback.date || '-',
         reason: item?.reason || item?.absenceReason || item?.absence_reason || fallback.reason || '기타 사유',
+        rejectReason: item?.reject_reason || item?.rejectReason || fallback.rejectReason || '',
         status: statusLabel,
         canCancel: statusLabel === '대기중',
     };
@@ -148,11 +151,12 @@ export const mapMakeupFromApi = (item, fallback = {}) => {
     const timeStr = item?.makeup_time ? formatToTime(item.makeup_time) : '';
 
     return {
-        id: item?.id ?? fallback.id ?? Date.now(),
+        id: item?.makeupId ?? item?.makeup_id ?? item?.id ?? fallback.id ?? Date.now(),
         rawDate,
         date: formatToKoreanDate(rawDate) || fallback.date || '-',
         time: timeStr || fallback.time || '시간 미정',
         reason: item?.reason || fallback.reason || '보강 신청',
+        rejectReason: item?.reject_reason || item?.rejectReason || '',
         status: statusLabel,
         canCancel: statusLabel === '대기중',
     };

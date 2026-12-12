@@ -1,10 +1,28 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import './Header.css';
 import useNotificationFeed from './useNotificationFeed.js';
 import bellIcon from '../../assets/bell.svg';
 import { fetchCurrentUserProfile, isAuthenticatedSession, logoutAuthSession } from '../../utils/auth';
 import { resolveImageUrl } from '../../utils/imageUrl.js';
+
+function formatRelativeTime(isoString) {
+    if (typeof isoString !== 'string' || !isoString) return '';
+    const date = new Date(isoString.replace(' ', 'T'));
+    if (Number.isNaN(date.getTime())) return '';
+
+    const diffMs = Date.now() - date.getTime();
+    const diffMin = Math.floor(diffMs / 60000);
+    if (diffMin < 1) return '방금 전';
+    if (diffMin < 60) return `${diffMin}분 전`;
+
+    const diffHour = Math.floor(diffMin / 60);
+    if (diffHour < 24) return `${diffHour}시간 전`;
+
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${month}.${day}`;
+}
 
 function DefaultProfileAvatar({ className = 'header-profile-icon' }) {
     return (
@@ -29,6 +47,7 @@ const Header = ({
     isLoggedIn: isLoggedInProp,
     userName = '학생1',
     showServiceMenu = true,
+    isLandingPage = false,
     onLogoClick,
     onLoginClick,
     onSignupClick,
@@ -42,10 +61,33 @@ const Header = ({
     const [isProfileOpen, setIsProfileOpen] = useState(false);
     const [profileName, setProfileName] = useState(userName);
     const [profileImageUrl, setProfileImageUrl] = useState('');
-
     const {
-        items: notifications, loaded, loadFailed, readFailed, markingRead, refresh, markRead,
+        items: notifications, loaded, loadFailed, actionError, actionPending, refresh, markRead, remove,
     } = useNotificationFeed(isLoggedIn, isNotificationOpen);
+
+    const [headerHidden, setHeaderHidden] = useState(false);
+    const headerRef = useRef(null);
+    useEffect(() => {
+        setHeaderHidden(false);
+        if (!isLandingPage || isNotificationOpen || isProfileOpen) return;
+
+        const scrollTop = () => Math.max(0, Math.min(window.scrollY,
+            document.documentElement.scrollHeight - window.innerHeight));
+        let previous = scrollTop();
+        function handleScroll() {
+            const current = scrollTop();
+            if (current <= headerRef.current.offsetHeight) {
+                setHeaderHidden(false);
+            } else if (Math.abs(current - previous) >= 6) {
+                setHeaderHidden(current > previous);
+            } else {
+                return;
+            }
+            previous = current;
+        }
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, [isLandingPage, isNotificationOpen, isProfileOpen]);
 
     const notificationRef = useRef(null);
     const profileRef = useRef(null);
@@ -74,7 +116,25 @@ const Header = ({
         };
 
         loadProfile();
-        return () => controller.abort();
+
+        const handleProfileUpdated = (event) => {
+            const updatedName = event?.detail?.name;
+            const updatedPhoto = event?.detail?.photo;
+            if (typeof updatedName === 'string' && updatedName.trim()) {
+                setProfileName(updatedName.trim());
+            }
+            if (typeof updatedPhoto === 'string' && updatedPhoto.trim()) {
+                setProfileImageUrl(updatedPhoto.trim());
+            } else {
+                loadProfile();
+            }
+        };
+
+        window.addEventListener('refit:profile-updated', handleProfileUpdated);
+        return () => {
+            controller.abort();
+            window.removeEventListener('refit:profile-updated', handleProfileUpdated);
+        };
     }, [isLoggedIn, userName]);
 
     const unreadCount = notifications.filter((item) => item.isUnread).length;
@@ -114,9 +174,7 @@ const Header = ({
         setIsNotificationOpen(false);
     };
 
-    const handleLogoClick = onLogoClick || (() => navigate(isLoggedIn ? '/student' : '/login'));
-    const handleLoginClick = onLoginClick || (() => navigate('/login'));
-    const handleSignupClick = onSignupClick || (() => navigate('/signup'));
+    const handleLogoClick = onLogoClick || (() => navigate(isLoggedIn ? '/student' : '/'));
     const handleLogoutClick = async () => {
         if (onLogoutClick) {
             await onLogoutClick();
@@ -127,7 +185,8 @@ const Header = ({
     };
 
     return (
-        <header className="refit-header">
+        <header ref={headerRef} className={`refit-header${isLandingPage ? ' refit-header--landing' : ''}`}
+            data-hidden={isLandingPage && headerHidden || undefined}>
             <div className="header-container">
                 <div className="header-left">
                     <button
@@ -137,17 +196,17 @@ const Header = ({
                         aria-label="Refit 홈으로 이동"
                         style={{ background: 'none', border: 'none', padding: 0 }}
                     >
-                        <img src="/logo.svg" alt="Refit 로고" className="header-logo" />
+                        <img src="/logo.svg" alt="Refit 로고" width="103" height="49" className="header-logo" />
                     </button>
 
                     {/* 로그인 전 헤더 메뉴 (Header · 로그인 전) */}
                     {!isLoggedIn && showServiceMenu && (
                         <nav className="header-prelog-nav" aria-label="메인 메뉴">
-                            <button type="button" className="header-prelog-link" onClick={() => navigate('/introduce#overview')}>서비스 소개</button>
-                            <button type="button" className="header-prelog-link" onClick={() => navigate('/introduce#features')}>기능</button>
-                            <button type="button" className="header-prelog-link" onClick={() => navigate('/introduce#start')}>이용 방법</button>
-                            <button type="button" className="header-prelog-link" onClick={() => navigate('/introduce#ai')}>Refit AI</button>
-                            <button type="button" className="header-prelog-link" onClick={() => navigate('/faq')}>FAQ</button>
+                            <Link className="header-prelog-link" to="/#overview">서비스 소개</Link>
+                            <Link className="header-prelog-link" to="/#features">기능</Link>
+                            <Link className="header-prelog-link" to="/#start">이용 방법</Link>
+                            <Link className="header-prelog-link" to="/#ai">Refit AI</Link>
+                            <Link className="header-prelog-link" to="/faq">FAQ</Link>
                         </nav>
                     )}
                 </div>
@@ -155,20 +214,8 @@ const Header = ({
                     {/* 로그인 전: 로그인 및 회원가입 버튼 */}
                     {!isLoggedIn ? (
                         <div className="header-auth-buttons">
-                            <button
-                                type="button"
-                                className="header-login-btn"
-                                onClick={handleLoginClick}
-                            >
-                                로그인
-                            </button>
-                            <button
-                                type="button"
-                                className="header-signup-btn"
-                                onClick={handleSignupClick}
-                            >
-                                회원가입
-                            </button>
+                            <Link to="/login" className="header-login-btn" onClick={onLoginClick ? event => { event.preventDefault(); onLoginClick(); } : undefined}>로그인</Link>
+                            <Link to="/signup" className="header-signup-btn" onClick={onSignupClick ? event => { event.preventDefault(); onSignupClick(); } : undefined}>회원가입</Link>
                         </div>
                     ) : (
                         /* 로그인 후: 알림 아이콘 & 프로필 아바타 */
@@ -190,11 +237,11 @@ const Header = ({
                                     <div className="popup-card notification-popup" role="dialog" aria-label="알림 목록">
                                         <div className="notification-popup-header">
                                             <span className="notification-popup-title">알림</span>
-                                            {notifications.length > 0 && (
+                                            {notifications.length > 0 && unreadCount > 0 && (
                                                 <button
                                                     type="button"
                                                     className="mark-all-read-btn"
-                                                    disabled={markingRead}
+                                                    disabled={actionPending}
                                                     onClick={() => markRead()}
                                                 >
                                                     모두 읽음
@@ -213,29 +260,47 @@ const Header = ({
                                                 </button>
                                             </div>
                                         )}
-                                        {readFailed && (
+                                        {actionError && (
                                             <div className="notification-status" role="status">
-                                                읽음 처리에 실패했습니다. 다시 시도해 주세요.
+                                                {actionError}
                                             </div>
                                         )}
                                         <div className="notification-list">
-                                            {notifications.map((item) => (
-                                                <button
-                                                    type="button"
-                                                    key={item.id}
-                                                    className={`notification-item ${item.isUnread ? 'unread' : ''}`}
-                                                    disabled={markingRead || !item.isUnread}
-                                                    onClick={() => markRead(item.id)}
-                                                >
-                                                    <span className="notification-item-row">
-                                                        <span className={`unread-dot ${item.isUnread ? 'visible' : 'hidden'}`} aria-hidden="true" />
-                                                        <span className="notification-item-content">
-                                                            <span className="notification-item-title">{item.title}</span>
-                                                            <span className="notification-item-desc">{item.description}</span>
-                                                        </span>
-                                                    </span>
-                                                </button>
-                                            ))}
+                                            {notifications.map((item) => {
+                                                const displayedTime = formatRelativeTime(item.createdAt);
+                                                return (
+                                                    <div className="notification-item" key={item.id}>
+                                                        <div className="notification-item-row">
+                                                            <button
+                                                                type="button"
+                                                                className="notification-read-btn"
+                                                                disabled={actionPending || !item.isUnread}
+                                                                onClick={() => markRead(item.id)}
+                                                            >
+                                                                <span className={`unread-dot ${item.isUnread ? 'visible' : 'hidden'}`} aria-hidden="true" />
+                                                                <span className="notification-item-content">
+                                                                    <span className="notification-item-top">
+                                                                        <span className="notification-item-title">{item.title}</span>
+                                                                        {displayedTime && (
+                                                                            <span className="notification-item-time">{displayedTime}</span>
+                                                                        )}
+                                                                    </span>
+                                                                    <span className="notification-item-desc">{item.description}</span>
+                                                                </span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                className="notification-delete-btn"
+                                                                disabled={actionPending}
+                                                                onClick={() => remove(item.id)}
+                                                                aria-label="알림 삭제"
+                                                            >
+                                                                ×
+                                                            </button>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
                                             {!loadFailed && notifications.length === 0 && (
                                                 <div className="notification-status" role="status">
                                                     {loaded ? '새로운 알림이 없습니다.' : '알림을 불러오는 중입니다.'}

@@ -23,6 +23,11 @@ import MakeupList from './components/MakeupList';
 import AbsenceApply from './components/AbsenceApply';
 import MakeupApply from './components/MakeupApply';
 
+function extractScheduleId(item) {
+    if (!item || typeof item !== 'object') return null;
+    return item.scheduleId ?? item.schedule_id ?? item.id ?? null;
+}
+
 function Class({ classInfo: propClassInfo, onGoHome }) {
     const navigate = useNavigate();
     const location = useLocation();
@@ -54,23 +59,26 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
     const [absenceList, setAbsenceList] = useState([]);
     const [makeupList, setMakeupList] = useState([]);
     const [availableMakeupSlots, setAvailableMakeupSlots] = useState([]);
+    const [classSchedules, setClassSchedules] = useState([]);
+    const [selectedHistoryItem, setSelectedHistoryItem] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
 
     const calendarRevision = useCalendarRefresh();
     const numericClassId = Number(classId);
     const isValidClassId = Number.isInteger(numericClassId) && numericClassId > 0;
 
-    // 1. 수업 기본 목록 데이터 불러오기 (공지, 결석, 보강, 보강 가능 시간)
+    // 1. 수업 기본 목록 데이터 불러오기 (공지, 보강 신청, 보강 가능 시간, 수업 일정)
     useEffect(() => {
         if (!isValidClassId) return;
 
         let isMounted = true;
 
         async function fetchStaticClassData() {
-            const [noticesData, makeupsData, availabilityData] = await Promise.all([
+            const [noticesData, makeupsData, availabilityData, schedulesData] = await Promise.all([
                 studentApi.getNotices(numericClassId).catch(() => null),
                 studentApi.getMakeups(numericClassId).catch(() => null),
                 studentApi.getMakeupAvailability({ class_id: numericClassId }).catch(() => null),
+                studentApi.getClassSchedules(numericClassId).catch(() => null),
             ]);
 
             if (!isMounted) return;
@@ -88,6 +96,8 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
             if (Array.isArray(availabilityData)) {
                 setAvailableMakeupSlots(availabilityData);
             }
+
+            setClassSchedules(extractApiItems(schedulesData, 'schedules'));
         }
 
         fetchStaticClassData();
@@ -208,14 +218,19 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
         }
     };
 
-    // 결석 신청하기 (실패 시 로컬 상태 변경 없이 에러 전달)
+    // 결석 신청하기 (신청 후 서버 목록 재조회로 실제 ID 동기화)
     const handleSubmitAbsence = async (newAbsence) => {
         if (isValidClassId) {
             const created = await studentApi.requestAbsence(numericClassId, {
                 reason: newAbsence.reason,
                 absence_date: newAbsence.rawDate,
             });
-            setAbsenceList((prev) => [mapAbsenceFromApi(created, newAbsence), ...prev]);
+            const latestAbsences = await studentApi.getMyAbsences(numericClassId).catch(() => null);
+            if (latestAbsences != null) {
+                setAbsenceList(extractApiItems(latestAbsences, 'absences').map((item) => mapAbsenceFromApi(item)));
+            } else {
+                setAbsenceList((prev) => [mapAbsenceFromApi(created, newAbsence), ...prev]);
+            }
             setSubView('tab');
             return;
         }
@@ -223,15 +238,30 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
         setSubView('tab');
     };
 
-    // 보강 신청하기 (실패 시 로컬 상태 변경 없이 에러 전달)
     const handleSubmitMakeup = async (newMakeup) => {
         if (isValidClassId) {
-            const created = await studentApi.requestMakeup({
+            const request = {
                 class_id: numericClassId,
-                schedule_id: newMakeup.scheduleId,
                 makeup_time: newMakeup.isoMakeupTime,
-            });
-            setMakeupList((prev) => [mapMakeupFromApi(created, newMakeup), ...prev]);
+            };
+            // 등록된 가능 시간 신청에만 학생 본인의 회차 ID가 필요하다.
+            if (!newMakeup.isProposal) {
+                const absenceWithSchedule =
+                    absenceList.find((item) => item.status === '수락됨' && item.scheduleId) ||
+                    absenceList.find((item) => item.status !== '거절됨' && item.status !== '취소됨' && item.scheduleId);
+                const studentScheduleId = Number(absenceWithSchedule?.scheduleId ?? extractScheduleId(classSchedules[0]));
+                if (!Number.isSafeInteger(studentScheduleId) || studentScheduleId < 1) {
+                    throw new Error('연결할 본인 수업 일정이 없습니다. 직접 시간을 제안할 수 있습니다.');
+                }
+                request.schedule_id = studentScheduleId;
+            }
+            const created = await studentApi.requestMakeup(request);
+            const latestMakeups = await studentApi.getMakeups(numericClassId).catch(() => null);
+            if (Array.isArray(latestMakeups)) {
+                setMakeupList(latestMakeups.map((item) => mapMakeupFromApi(item)));
+            } else {
+                setMakeupList((prev) => [mapMakeupFromApi(created, newMakeup), ...prev]);
+            }
             setSubView('tab');
             return;
         }
@@ -336,6 +366,7 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
                         onMonthChange={handleMonthChange}
                         onSubmit={handleSubmitAbsence}
                         onCancel={handleCancelAbsence}
+                        onView={(item) => setSelectedHistoryItem({ ...item, kind: 'absence' })}
                     />
                 )}
 
@@ -343,13 +374,13 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
                     <MakeupApply
                         items={makeupList}
                         availableSlots={availableMakeupSlots}
-                        isServerMode={isValidClassId}
                         calendarEvents={calendarEvents}
                         calendarYear={calendarDate.year}
                         calendarMonth={calendarDate.month}
                         onMonthChange={handleMonthChange}
                         onSubmit={handleSubmitMakeup}
                         onCancel={handleCancelMakeup}
+                        onView={(item) => setSelectedHistoryItem({ ...item, kind: 'makeup' })}
                     />
                 )}
 
@@ -385,6 +416,7 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
                                     items={absenceList}
                                     onOpenApply={() => setSubView('absence-apply')}
                                     onCancel={handleCancelAbsence}
+                                    onView={(item) => setSelectedHistoryItem({ ...item, kind: 'absence' })}
                                 />
                             )}
 
@@ -393,12 +425,64 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
                                     items={makeupList}
                                     onOpenApply={() => setSubView('makeup-apply')}
                                     onCancel={handleCancelMakeup}
+                                    onView={(item) => setSelectedHistoryItem({ ...item, kind: 'makeup' })}
                                 />
                             )}
                         </section>
                     </div>
                 )}
             </div>
+
+            {selectedHistoryItem && (
+                <div className="class-detail-modal-overlay" onClick={() => setSelectedHistoryItem(null)}>
+                    <div
+                        className="class-detail-modal-card"
+                        onClick={(e) => e.stopPropagation()}
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="class-history-detail-title"
+                    >
+                        <h3 id="class-history-detail-title" className="class-detail-modal-title">
+                            {selectedHistoryItem.kind === 'makeup' ? '보강 신청 상세' : '결석 신청 상세'}
+                        </h3>
+                        <dl className="class-detail-modal-list">
+                            <div className="class-detail-modal-row">
+                                <dt>날짜</dt>
+                                <dd>{selectedHistoryItem.date || '-'}</dd>
+                            </div>
+                            {selectedHistoryItem.kind === 'makeup' && (
+                                <div className="class-detail-modal-row">
+                                    <dt>보강 시간</dt>
+                                    <dd>{selectedHistoryItem.time || '-'}</dd>
+                                </div>
+                            )}
+                            <div className="class-detail-modal-row">
+                                <dt>신청 사유</dt>
+                                <dd>{selectedHistoryItem.reason || '-'}</dd>
+                            </div>
+                            <div className="class-detail-modal-row">
+                                <dt>처리 상태</dt>
+                                <dd>{selectedHistoryItem.status || '-'}</dd>
+                            </div>
+                            {selectedHistoryItem.rejectReason && (
+                                <div className="class-detail-modal-row">
+                                    <dt>거절 사유</dt>
+                                    <dd>{selectedHistoryItem.rejectReason}</dd>
+                                </div>
+                            )}
+                        </dl>
+                        <div className="class-detail-modal-actions">
+                            <button
+                                type="button"
+                                className="class-detail-modal-close-btn"
+                                onClick={() => setSelectedHistoryItem(null)}
+                            >
+                                닫기
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

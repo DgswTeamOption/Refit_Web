@@ -30,11 +30,11 @@ export default defineConfig({
           })
         },
       },
-      "/notifications": {
+      "/uploads": {
         target: "https://refit.team",
         changeOrigin: true,
       },
-      "/uploads": {
+      "/notifications": {
         target: "https://refit.team",
         changeOrigin: true,
       },

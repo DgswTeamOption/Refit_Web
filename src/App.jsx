@@ -5,11 +5,15 @@ import ScrollToTop from './components/ScrollToTop/ScrollToTop.jsx';
 import StudentLayout from './components/StudentLayout/StudentLayout.jsx';
 import { getAuthenticatedRole, subscribeAuthSession } from './utils/auth.js';
 
-const FaQ = lazy(() => import('./pages/global/FaQ/FaQ.jsx'));
-const Introduce = lazy(() => import('./pages/global/Introduce/Introduce.jsx'));
-const Login = lazy(() => import('./pages/global/Login/Login.jsx'));
+import { usePageMetadata } from './seo/usePageMetadata.js';
+
+import { loadInitialPage } from './seo/loadInitialPage.js';
+
+const FaQ = lazy(loadInitialPage['/faq']);
+const Introduce = lazy(loadInitialPage['/']);
+const Login = lazy(loadInitialPage['/login']);
 const PersonalInfo = lazy(() => import('./pages/global/PersonalInfo/PersonalInfo.jsx'));
-const Signup = lazy(() => import('./pages/global/Signup/Signup.jsx'));
+const Signup = lazy(loadInitialPage['/signup']);
 const TermsOf = lazy(() => import('./pages/global/TermsOf/TermsOf.jsx'));
 const StudentClass = lazy(() => import('./pages/student/Class/Class.jsx'));
 const StudentOverview = lazy(() => import('./pages/student/Overview/Overview.jsx'));
@@ -26,8 +30,8 @@ const PAGE_PATHS = {
     faq: '/faq',
     terms: '/terms',
     privacy: '/privacy',
-    introduce: '/introduce',
-    'service-intro': '/introduce',
+    introduce: '/',
+    'service-intro': '/',
 };
 
 const LEGACY_PAGE_PATHS = {
@@ -37,14 +41,23 @@ const LEGACY_PAGE_PATHS = {
     memo: '/memo',
 };
 
-function LegacyRedirect() {
+function Landing({ Page }) {
     const { search, hash } = useLocation();
     const legacyPage = new URLSearchParams(search).get('page');
-    const destination = LEGACY_PAGE_PATHS[legacyPage] ?? (
-        hash === '#class/english1' ? '/teacher/class/english1' : '/login'
-    );
+    const destination = Object.hasOwn(LEGACY_PAGE_PATHS, legacyPage)
+        ? LEGACY_PAGE_PATHS[legacyPage]
+        : hash === '#class/english1' ? '/teacher/class/english1' : '/';
 
-    return <Navigate to={destination} replace />;
+    return destination === '/' ? <Page /> : <Navigate to={destination} replace />;
+}
+
+function IntroduceRedirect() {
+    const { search, hash } = useLocation();
+    return <Navigate to={{ pathname: '/', search, hash }} replace />;
+}
+
+function NotFound() {
+    return <main><h1>페이지를 찾을 수 없습니다</h1><a href="/">서비스 소개로 이동</a></main>;
 }
 
 function RequireRole({ role }) {
@@ -56,7 +69,11 @@ function RequireRole({ role }) {
     return <Outlet />;
 }
 
-export default function App() {
+export default function App({ publicPage } = {}) {
+    const { pathname } = useLocation();
+    usePageMetadata(pathname);
+    const LandingPage = publicPage?.path === '/' ? publicPage.Component : Introduce;
+    const FaqPage = publicPage?.path === '/faq' ? publicPage.Component : FaQ;
     const navigate = useNavigate();
     const onNavigate = (page) => navigate(PAGE_PATHS[page] ?? '/login');
 
@@ -64,7 +81,6 @@ export default function App() {
         <Suspense fallback={null}>
             <ScrollToTop />
             <Routes>
-                <Route path="/" element={<LegacyRedirect />} />
                 <Route path="/login" element={<Login onNavigate={onNavigate} />} />
                 <Route path="/signup" element={<Signup onNavigate={onNavigate} />} />
 
@@ -85,13 +101,14 @@ export default function App() {
 
                 <Route element={<MainLayout />}>
                     <Route path="/personal-info" element={<PersonalInfo onNavigate={onNavigate} />} />
-                    <Route path="/faq" element={<FaQ />} />
+                    <Route path="/" element={<Landing Page={LandingPage} />} />
+                    <Route path="/faq" element={<FaqPage />} />
                     <Route path="/terms" element={<TermsOf documentType="terms" />} />
                     <Route path="/privacy" element={<TermsOf documentType="privacy" />} />
-                    <Route path="/introduce" element={<Introduce />} />
+                    <Route path="/introduce" element={<IntroduceRedirect />} />
                 </Route>
 
-                <Route path="*" element={<Navigate to="/login" replace />} />
+                <Route path="*" element={<NotFound />} />
             </Routes>
         </Suspense>
     );
