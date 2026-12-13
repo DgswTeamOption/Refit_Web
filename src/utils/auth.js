@@ -1,6 +1,7 @@
 import { logoutAuthApi, refreshAuthToken, shouldSkipAuthRefresh } from "../api/apiClient";
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/+$/, "");
+const AUTH_SESSION_CHANGED = "refit:auth-session-changed";
 
 export async function authApiRequest(path, { method = "POST", body, signal, skipAuthRefresh = false } = {}) {
   const headers = new Headers();
@@ -135,6 +136,8 @@ export function saveAuthSession({ role, name, userId } = {}) {
 
   if (userId) localStorage.setItem("userId", String(userId));
   else localStorage.removeItem("userId");
+
+  window.dispatchEvent(new Event(AUTH_SESSION_CHANGED));
 }
 
 export function isAuthenticatedSession() {
@@ -142,11 +145,30 @@ export function isAuthenticatedSession() {
   return localStorage.getItem("isLoggedIn") === "true";
 }
 
+export function getAuthenticatedRole() {
+  if (!isAuthenticatedSession()) return "";
+  const role = localStorage.getItem("role");
+  return role === "student" || role === "teacher" ? role : "";
+}
+
+export function subscribeAuthSession(onChange) {
+  const handleStorage = (event) => {
+    if (event.key === null || event.key === "role" || event.key === "isLoggedIn") onChange();
+  };
+  window.addEventListener(AUTH_SESSION_CHANGED, onChange);
+  window.addEventListener("storage", handleStorage);
+  return () => {
+    window.removeEventListener(AUTH_SESSION_CHANGED, onChange);
+    window.removeEventListener("storage", handleStorage);
+  };
+}
+
 export function clearAuthSession() {
   if (typeof window === "undefined") return;
   ["isLoggedIn", "accessToken", "refreshToken", "token", "role", "userName", "userId"].forEach((key) => {
     localStorage.removeItem(key);
   });
+  window.dispatchEvent(new Event(AUTH_SESSION_CHANGED));
 }
 
 export async function logoutAuthSession() {
@@ -155,6 +177,11 @@ export async function logoutAuthSession() {
   } catch {
     // 서버 로그아웃 실패 시에도 클라이언트 세션 상태는 초기화
   } finally {
+    try {
+      if (typeof window !== "undefined") window.google?.accounts?.id?.disableAutoSelect?.();
+    } catch {
+      // Google 위젯 상태와 관계없이 앱의 세션은 초기화한다.
+    }
     clearAuthSession();
   }
 }

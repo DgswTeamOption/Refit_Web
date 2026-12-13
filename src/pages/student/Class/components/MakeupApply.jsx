@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import Calendar from '../../../../components/Calendar/Calendar';
 import Button from '../../../../components/Button/Button';
 import HistoryTable from './HistoryTable';
-import { formatToKoreanDate, formatToTime } from '../constants';
+import { extractIsoDate, formatToKoreanDate, formatToTime } from '../constants';
 
 /**
  * 보강 신청 폼 및 신청 내역 화면 (view13)
@@ -39,8 +39,19 @@ function MakeupApply({
         setSubmitError('');
     };
 
+    const showCalendarMonth = (date) => {
+        if (!date) return;
+        const [year, month] = date.split('-').map(Number);
+        if (year !== calendarYear || month !== calendarMonth) onMonthChange?.(year, month);
+    };
+
     const handleSelectSlot = (slot) => {
-        setSelectedSlotId(selectedSlotId === slot.id ? null : slot.id);
+        if (selectedSlotId === slot.id) {
+            setSelectedSlotId(null);
+        } else {
+            setSelectedSlotId(slot.id);
+            showCalendarMonth(extractIsoDate(slot.makeup_time));
+        }
         setSubmitError('');
     };
 
@@ -129,7 +140,7 @@ function MakeupApply({
 
     const calendarSelectedDate = isProposeMode
         ? makeupDate
-        : (selectedSlot?.makeup_time ? String(selectedSlot.makeup_time).split('T')[0] : '');
+        : extractIsoDate(selectedSlot?.makeup_time);
 
     return (
         <div className="apply-view-wrapper">
@@ -173,6 +184,7 @@ function MakeupApply({
                                                     key={slot.id}
                                                     type="button"
                                                     className={`makeup-slot-item ${isSelected ? 'is-selected' : ''}`}
+                                                    aria-pressed={isSelected}
                                                     disabled={isDisabled || isSubmitting}
                                                     onClick={() => handleSelectSlot(slot)}
                                                 >
@@ -228,7 +240,9 @@ function MakeupApply({
                                     value={makeupDate}
                                     disabled={isSubmitting}
                                     onChange={(e) => {
-                                        setMakeupDate(e.target.value);
+                                        const date = e.target.value;
+                                        setMakeupDate(date);
+                                        showCalendarMonth(date);
                                         setSubmitError('');
                                     }}
                                 />

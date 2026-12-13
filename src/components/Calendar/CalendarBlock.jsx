@@ -1,6 +1,6 @@
 import React from 'react';
 
-function CalendarBlock({ date, isWeekend, colors, onClick, isSelected, isToday }) {
+function CalendarBlock({ date, isWeekend, colors, onClick, label, isSelected, isToday }) {
     if (date !== undefined && date !== null && date !== '') {
         const isClickable = typeof date === 'number' && typeof onClick === 'function';
         return (
@@ -9,9 +9,12 @@ function CalendarBlock({ date, isWeekend, colors, onClick, isSelected, isToday }
                 onClick={isClickable ? () => onClick(date) : undefined}
                 role={isClickable ? 'button' : undefined}
                 aria-current={isToday ? 'date' : undefined}
+                aria-label={isClickable ? label : undefined}
+                aria-pressed={isClickable ? Boolean(isSelected) : undefined}
                 tabIndex={isClickable ? 0 : undefined}
                 onKeyDown={isClickable ? (e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
                         onClick(date);
                     }
                 } : undefined}

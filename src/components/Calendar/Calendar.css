@@ -48,6 +48,14 @@
 }
 .CalendarBlock.is-clickable {
     cursor: pointer;
+    border-radius: 8px;
+}
+.CalendarBlock.is-clickable:not(.is-selected):hover {
+    background-color: #f3f4f6;
+}
+.CalendarBlock.is-clickable:focus-visible {
+    outline: 2px solid #0099ff;
+    outline-offset: -2px;
 }
 .CalendarBlock:is(.is-selected, [aria-current="date"]:not(.is-clickable)) {
     background-color: #EBF5FF;

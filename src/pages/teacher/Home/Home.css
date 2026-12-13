@@ -336,14 +336,11 @@
 .makeup-table td:nth-child(5) { width: 25%; }
 
 /* 5. 보강설정 테이블 컬럼 비율 */
-.setting-table th:nth-child(1),
-.setting-table td:nth-child(1),
-.setting-table th:nth-child(2),
-.setting-table td:nth-child(2),
-.setting-table th:nth-child(3),
-.setting-table td:nth-child(3),
-.setting-table th:nth-child(4),
-.setting-table td:nth-child(4) { width: 25%; }
+.setting-table { min-width: 640px; }
+.setting-table th:nth-child(1) { width: 30%; }
+.setting-table th:nth-child(2) { width: 22%; }
+.setting-table th:nth-child(3) { width: 14%; }
+.setting-table th:nth-child(4) { width: 34%; }
 
 /* 6. 스케줄 관리 테이블 컬럼 비율*/
 .schedule-table th:nth-child(1),
@@ -405,6 +402,25 @@
   gap: 8px;
   min-height: 36px;
   width: 100%;
+}
+
+.setting-table th,
+.setting-table td {
+  padding-inline: 16px;
+  overflow-wrap: anywhere;
+}
+
+.makeup-setting-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.makeup-setting-lock-note {
+  margin: 0;
+  color: #666;
+  font-size: 12px;
+  line-height: 1.5;
+  word-break: keep-all;
 }
 
 @media (max-width: 1000px) {

@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import './Class.css';
 import Calendar from '../../../components/Calendar/Calendar';
+import useCalendarRefresh from '../../../components/Calendar/useCalendarRefresh';
 import SubNav from '../../../components/SubNav/SubNav';
 import Nav from '../../../components/Nav/Nav';
 import studentApi from '../../../api/studentApi';
@@ -12,6 +13,7 @@ import {
     mapAbsenceFromApi,
     mapMakeupFromApi,
     buildAttendanceCalendarEvents,
+    extractApiItems,
 } from './constants';
 import ClassMain from './components/ClassMain';
 import NoticeList from './components/NoticeList';
@@ -20,12 +22,6 @@ import AbsenceList from './components/AbsenceList';
 import MakeupList from './components/MakeupList';
 import AbsenceApply from './components/AbsenceApply';
 import MakeupApply from './components/MakeupApply';
-
-function extractScheduleList(data) {
-    if (Array.isArray(data)) return data;
-    if (!data || typeof data !== 'object') return [];
-    return data.schedules || data.content || data.items || data.list || [];
-}
 
 function extractScheduleId(item) {
     if (!item || typeof item !== 'object') return null;
@@ -36,14 +32,16 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
     const navigate = useNavigate();
     const location = useLocation();
     const { classId } = useParams();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     // 이전 화면에서 넘겨준 수업 정보가 있으면 바로 사용
     const initialClassInfo = propClassInfo || location.state?.classInfo;
     const fallbackTitle = initialClassInfo?.title || '수업';
     const [classTitle, setClassTitle] = useState(fallbackTitle);
 
-    // 현재 선택된 탭 ('main' | 'absence' | 'makeup') 및 서브 화면
-    const [activeTab, setActiveTab] = useState('main');
+    // 새로고침해도 같은 탭이 열리도록 URL에서 선택값을 읽는다.
+    const requestedTab = searchParams.get('tab');
+    const activeTab = CLASS_TABS.find((tab) => tab.key === requestedTab)?.key ?? 'main';
     const [subView, setSubView] = useState('tab');
 
     // 달력에 표시 중인 연·월 (1-indexed month)
@@ -65,19 +63,19 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
     const [selectedHistoryItem, setSelectedHistoryItem] = useState(null);
     const [isLoading, setIsLoading] = useState(false);
 
+    const calendarRevision = useCalendarRefresh();
     const numericClassId = Number(classId);
     const isValidClassId = Number.isInteger(numericClassId) && numericClassId > 0;
 
-    // 1. 수업 기본 목록 데이터 불러오기 (공지, 결석, 보강, 수업 일정)
+    // 1. 수업 기본 목록 데이터 불러오기 (공지, 보강 신청, 보강 가능 시간, 수업 일정)
     useEffect(() => {
         if (!isValidClassId) return;
 
         let isMounted = true;
 
         async function fetchStaticClassData() {
-            const [noticesData, absencesData, makeupsData, availabilityData, schedulesData] = await Promise.all([
+            const [noticesData, makeupsData, availabilityData, schedulesData] = await Promise.all([
                 studentApi.getNotices(numericClassId).catch(() => null),
-                studentApi.getMyAbsences(numericClassId).catch(() => null),
                 studentApi.getMakeups(numericClassId).catch(() => null),
                 studentApi.getMakeupAvailability({ class_id: numericClassId }).catch(() => null),
                 studentApi.getClassSchedules(numericClassId).catch(() => null),
@@ -91,10 +89,6 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
                 setSelectedNotice(mapped[0] || null);
             }
 
-            if (Array.isArray(absencesData)) {
-                setAbsenceList(absencesData.map((item) => mapAbsenceFromApi(item)));
-            }
-
             if (Array.isArray(makeupsData)) {
                 setMakeupList(makeupsData.map((item) => mapMakeupFromApi(item)));
             }
@@ -103,10 +97,7 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
                 setAvailableMakeupSlots(availabilityData);
             }
 
-            const parsedSchedules = extractScheduleList(schedulesData);
-            if (parsedSchedules.length > 0) {
-                setClassSchedules(parsedSchedules);
-            }
+            setClassSchedules(extractApiItems(schedulesData, 'schedules'));
         }
 
         fetchStaticClassData();
@@ -114,6 +105,20 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
             isMounted = false;
         };
     }, [isValidClassId, numericClassId]);
+
+    // 승인된 결석 신청은 출석 API에 기록되지 않을 수 있어 별도로 조회한다.
+    useEffect(() => {
+        if (!isValidClassId) return;
+        const controller = new AbortController();
+        studentApi.getMyAbsences(numericClassId, controller.signal)
+            .then((data) => {
+                if (!controller.signal.aborted) {
+                    setAbsenceList(extractApiItems(data, 'absences').map((item) => mapAbsenceFromApi(item)));
+                }
+            })
+            .catch(() => {}); // 일시적인 네트워크 오류에서는 이미 조회한 기록을 남긴다.
+        return () => controller.abort();
+    }, [isValidClassId, numericClassId, calendarRevision]);
 
     // 2. 월별 데이터 불러오기 (수업 상세, 캘린더, 해당 월 출석 및 통계)
     useEffect(() => {
@@ -140,13 +145,9 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
 
             setCalendarData(monthlyCalendar || []);
 
-            if (Array.isArray(attendanceData)) {
-                setAttendanceList(
-                    attendanceData.map((item) => mapAttendanceFromApi(item, currentTitle))
-                );
-            } else {
-                setAttendanceList([]);
-            }
+            setAttendanceList(
+                extractApiItems(attendanceData, 'attendances', 'attendance').map((item) => mapAttendanceFromApi(item, currentTitle))
+            );
 
             const stat = Array.isArray(statsData) ? statsData[0] : statsData;
             if (stat && typeof stat === 'object') {
@@ -168,7 +169,7 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
         return () => {
             isMounted = false;
         };
-    }, [isValidClassId, numericClassId, calendarDate, fallbackTitle]);
+    }, [isValidClassId, numericClassId, calendarDate, fallbackTitle, calendarRevision]);
 
     // 화면 전환 시 항상 최상단으로 스크롤 이동
     useEffect(() => {
@@ -188,13 +189,16 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
     };
 
     const handleTabChange = (key) => {
-        setActiveTab(key);
         setSubView('tab');
-    };
+        if (key === activeTab) return;
 
-    const handleBreadcrumbClassClick = () => {
-        setActiveTab('main');
-        setSubView('tab');
+        const nextParams = new URLSearchParams(searchParams);
+        if (key === 'main') {
+            nextParams.delete('tab');
+        } else {
+            nextParams.set('tab', key);
+        }
+        setSearchParams(nextParams, { replace: true, state: location.state });
     };
 
     // 공지 상세 보기
@@ -222,8 +226,8 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
                 absence_date: newAbsence.rawDate,
             });
             const latestAbsences = await studentApi.getMyAbsences(numericClassId).catch(() => null);
-            if (Array.isArray(latestAbsences)) {
-                setAbsenceList(latestAbsences.map((item) => mapAbsenceFromApi(item)));
+            if (latestAbsences != null) {
+                setAbsenceList(extractApiItems(latestAbsences, 'absences').map((item) => mapAbsenceFromApi(item)));
             } else {
                 setAbsenceList((prev) => [mapAbsenceFromApi(created, newAbsence), ...prev]);
             }
@@ -320,7 +324,7 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
                     label="현재 위치"
                     items={[
                         { text: '홈', onClick: handleGoHome },
-                        { text: classTitle, onClick: handleBreadcrumbClassClick },
+                        { text: classTitle, onClick: () => handleTabChange('main') },
                         { text: getBreadcrumbLastText() },
                     ]}
                 />
@@ -333,7 +337,7 @@ function Class({ classInfo: propClassInfo, onGoHome }) {
                     <SubNav
                         role="student"
                         customTabs={CLASS_TABS}
-                        defaultKey={activeTab}
+                        activeKey={activeTab}
                         onChange={handleTabChange}
                     />
                 </div>

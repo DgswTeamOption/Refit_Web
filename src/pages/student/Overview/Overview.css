@@ -2,27 +2,31 @@
     width: 100%;
     min-height: calc(100vh - 80px);
     background-color: #FFFFFF;
-    padding: 40px 80px;
+    padding: 40px 0;
     box-sizing: border-box;
 }
 
 .student-overview-page .overview-container {
-    max-width: 1352px;
+    width: calc(100% - 48px);
+    max-width: 1248px;
     margin: 0 auto;
-    display: flex;
-    align-items: flex-start;
-    gap: 40px;
+    display: grid;
+    grid-template-columns: 420px minmax(0, 1fr);
+    align-items: start;
+    gap: 30px;
 }
 
 /* 좌측 캘린더 사이드바 */
 .student-overview-page .overview-calendar-aside {
-    flex-shrink: 0;
-    width: 360px;
+    min-width: 0;
+}
+
+.student-overview-page .overview-calendar-aside > div {
+    width: 100%;
 }
 
 /* 우측 내 수업 메인 콘텐츠 */
 .student-overview-page .overview-content-section {
-    flex: 1;
     min-width: 0;
 }
 
@@ -30,12 +34,15 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 24px;
+    gap: 16px;
+    min-height: 42px;
+    margin-bottom: 14px;
 }
 
 .student-overview-page .overview-section-title {
     font-size: 22px;
     font-weight: 700;
+    line-height: 30px;
     color: #111111;
     letter-spacing: -0.3px;
     margin: 0;
@@ -44,8 +51,8 @@
 /* 2x2 수업 카드 그리드 */
 .student-overview-page .overview-class-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 24px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px 18px;
 }
 
 .student-overview-page .overview-class-card-wrapper {
@@ -208,23 +215,24 @@
 /* Responsive */
 @media (max-width: 1100px) {
     .student-overview-page .overview-container {
-        flex-direction: column;
-        gap: 32px;
-    }
-
-    .student-overview-page .overview-calendar-aside {
-        width: 100%;
-        display: flex;
-        justify-content: center;
+        grid-template-columns: 340px minmax(0, 1fr);
+        gap: 24px;
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 800px) {
     .student-overview-page {
-        padding: 24px 20px;
+        padding-top: 24px;
     }
 
+    .student-overview-page .overview-container {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 28px;
+    }
+}
+
+@media (max-width: 520px) {
     .student-overview-page .overview-class-grid {
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1fr);
     }
 }

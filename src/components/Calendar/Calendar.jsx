@@ -5,6 +5,11 @@ import { CalendarContainer } from './Calendar.styles';
 import CalendarBlock from './CalendarBlock';
 import './Calendar.css';
 
+const WEEK_DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+
+const dateKey = (year, month, day) =>
+    [year, String(month).padStart(2, '0'), String(day).padStart(2, '0')].join('-');
+
 const DEFAULT_CLASS_EVENTS = {
     4: ['lavender', 'mint'],
     6: ['lavender', 'mint'],
@@ -39,10 +44,13 @@ function Calendar({
     onSelectDate,
     selectedDate,
     highlightToday = false,
+    showAbsences = false,
 }) {
     const [internalYear, setInternalYear] = useState(() => new Date().getFullYear());
     const [internalMonth, setInternalMonth] = useState(() => new Date().getMonth()); // 0-indexed
     const [today] = useState(() => new Date());
+    const [internalSelectedDate, setInternalSelectedDate] = useState('');
+    const isSelectionControlled = selectedDate !== undefined;
 
     const isControlledByPeriod = Boolean(period && typeof period.year === 'number' && typeof period.month === 'number');
     const isControlledByProps = typeof controlledYear === 'number' && typeof controlledMonth === 'number';
@@ -58,9 +66,16 @@ function Calendar({
             ? controlledMonth - 1
             : internalMonth; // 0-indexed
 
+    const dayInMonth = (year, month) =>
+        year === today.getFullYear() && month === today.getMonth() ? today.getDate() : 1;
     const todayDate = highlightToday && year === today.getFullYear() && month === today.getMonth()
         ? today.getDate()
         : null;
+    const currentPrefix = dateKey(year, month + 1, 1).slice(0, 7);
+    const displayedSelection = isSelectionControlled ? selectedDate
+        : internalSelectedDate.startsWith(currentPrefix)
+            ? internalSelectedDate
+            : dateKey(year, month + 1, dayInMonth(year, month));
 
     const firstDayIndex = new Date(year, month, 1).getDay();
     const lastDate = new Date(year, month + 1, 0).getDate();
@@ -71,6 +86,9 @@ function Calendar({
         if (!isControlledByPeriod && !isControlledByProps) {
             setInternalYear(nextYear);
             setInternalMonth(nextMonthZeroBased);
+        }
+        if (!isSelectionControlled) {
+            setInternalSelectedDate(dateKey(nextYear, nextMonthOneBased, dayInMonth(nextYear, nextMonthZeroBased)));
         }
         if (onPeriodChange) {
             onPeriodChange({ year: nextYear, month: nextMonthOneBased });
@@ -90,7 +108,6 @@ function Calendar({
         updateMonth(next.getFullYear(), next.getMonth());
     };
 
-    const weekDays = ['일', '월', '화', '수', '목', '금', '토'];
     const isClassEmpty = Array.isArray(classes) && classes.length === 0;
 
     // events prop이 전달되면 실제 데이터만 사용 (미전달 시 기존 공용 호환 유지)
@@ -102,14 +119,13 @@ function Calendar({
                 ? {}
             : (isClassEmpty ? {} : DEFAULT_CLASS_EVENTS);
 
-    const checkSelected = (date) => {
-        if (typeof selectedDate === 'string' && selectedDate.includes('-')) {
-            const monthStr = String(month + 1).padStart(2, '0');
-            const dayStr = String(date).padStart(2, '0');
-            return selectedDate === `${year}-${monthStr}-${dayStr}`;
-        }
-        return selectedDate === date;
+    const selectDate = (day) => {
+        if (!isSelectionControlled) setInternalSelectedDate(dateKey(year, month + 1, day));
+        onSelectDate?.(day, year, month + 1);
     };
+
+    const checkSelected = (day) =>
+        displayedSelection === day || displayedSelection === dateKey(year, month + 1, day);
 
     return (
         <CalendarContainer>
@@ -127,7 +143,7 @@ function Calendar({
 
             <div className="CalendarBody">
                 {/* 요일 헤더 */}
-                {weekDays.map((day, idx) => (
+                {WEEK_DAYS.map((day, idx) => (
                     <CalendarBlock key={day} date={day} isWeekend={idx === 0 || idx === 6} />
                 ))}
 
@@ -142,7 +158,8 @@ function Calendar({
                         key={date}
                         date={date}
                         colors={activeEvents[date] || []}
-                        onClick={onSelectDate ? (day) => onSelectDate(day, year, month + 1) : undefined}
+                        onClick={!isSelectionControlled || onSelectDate ? selectDate : undefined}
+                        label={year + '년 ' + (month + 1) + '월 ' + date + '일'}
                         isSelected={checkSelected(date)}
                         isToday={todayDate === date}
                     />
@@ -168,6 +185,12 @@ function Calendar({
             ) : mode === 'class' ? (
                 !isClassEmpty && (
                     <div className="CalendarFoot">
+                        {showAbsences && (
+                            <div className="CalendarFootTag">
+                                <div className="CalendarCircle CalendarCircleRed" />
+                                <div>결석</div>
+                            </div>
+                        )}
                         {(Array.isArray(classes) ? classes : [
                             { id: 'eng1', title: '영어1', color: 'peach' },
                             { id: 'eng2', title: '영어2', color: 'lavender' },
