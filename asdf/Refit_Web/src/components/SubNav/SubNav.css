@@ -1,0 +1,75 @@
+.sub-nav {
+  position: relative;
+  width: 100%;
+  max-width: 1350px;
+  margin: 0 auto;
+  padding: 0;
+  background: #fff;
+  border-bottom: 1px solid #f0f0f0;
+  font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Noto Sans KR", sans-serif;
+  box-sizing: border-box;
+}
+
+.sub-nav__list {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 40px;
+  width: 100%;
+}
+
+.sub-nav__tab {
+  position: relative;
+  flex: none;
+  padding: 12px 0 16px 0;
+  border: 0;
+  background: none;
+  color: #767676;
+  font: inherit;
+  font-size: 15px;
+  line-height: 1.2;
+  cursor: pointer;
+  outline: none;
+  transition: color 0.2s ease;
+}
+
+.sub-nav__tab:hover {
+  color: #333;
+}
+
+.sub-nav__tab.is-active {
+  color: #111;
+  font-weight: 700;
+}
+
+.sub-nav__indicator {
+  position: absolute;
+  bottom: 0;
+  height: 3px;
+  background: #111;
+  border-radius: 1.5px;
+  transition: left 0.25s cubic-bezier(0.4, 0, 0.2, 1),
+              width 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+}
+
+.sub-nav__label {
+  display: inline-block;
+  position: relative;
+}
+
+.sub-nav__label::before {
+  content: attr(data-label);
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sub-nav__tab,
+  .sub-nav__indicator {
+    transition: none;
+  }
+}

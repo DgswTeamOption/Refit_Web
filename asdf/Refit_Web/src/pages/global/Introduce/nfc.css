@@ -1,0 +1,66 @@
+/* The same physical shell fits the two original student screens. */
+.ri-handset {
+    position: relative;
+    container-type: inline-size;
+    padding: 2%;
+    border: 1px solid #616d73;
+    border-radius: 13% / 6%;
+    background: linear-gradient(110deg, #cad3d7, #232a30 3%, #111a20 50%, #838d93 94%, #d4dbde);
+    box-shadow: inset 0 0 0 2px #ffffff40, 1px 2px 0 #152431, 5px 15px 28px #09202f33;
+}
+.ri-handset::before, .ri-handset::after {
+    content: ''; position: absolute; width: 2px; border-radius: 2px;
+    background: linear-gradient(#a9b4ba, #596269);
+}
+.ri-handset::before { left: -2px; top: 18%; height: 9%; }
+.ri-handset::after { right: -2px; top: 24%; height: 12%; }
+.ri-handset__display { position: relative; overflow: hidden; border-radius: 11% / 5%; background: #fff; }
+.ri-handset__action {
+    position: absolute; left: 4.7%; top: 74.15%; width: 90.6%; height: 5.05%;
+    display: grid; place-items: center;
+    border-radius: 1.5cqw; background: #0099ff; color: #fff;
+    font-size: clamp(8px, 4.1cqw, 14px); font-weight: 700; line-height: 1;
+}
+
+
+.ri-nfc { background: #eaf3ff; }
+.ri-nfc-copy p { margin: 18px 0 0; color: #485564; font-size: clamp(18px, 1.65vw, 24px); }
+.ri-nfc-copy aside { margin-top: 22px; padding-left: 12px; border-left: 3px solid #3182f6; color: #44566b; font-size: 16px; }
+.ri-nfc-devices { position: relative; width: min(100%, 490px); margin-inline: auto; perspective: 1150px; display: flex; align-items: center; justify-content: center; }
+.ri-scene-phone { z-index: 1; width: min(48%, 26svh, 236px); transform: rotateY(4deg) rotateZ(1deg); }
+.ri-scene-phone .ri-handset__action { background: var(--ri-blue); }
+.ri-scene-tag { width: 26%; aspect-ratio: 1; margin: 16% 0 0 -2%; }
+.ri-tag {
+    position: relative; height: 100%; aspect-ratio: 1; transform-style: preserve-3d;
+    transform: rotateX(32deg) rotateZ(-13deg); border-radius: 50%;
+    background: #fafbfc;
+    box-shadow: 1px 3px 0 #f3f4f5, 2px 5px 0 #ebeef0, 2.4px 7.2px 0 #e2e5e8,
+        3px 13px 12px -5px rgb(50 55 60 / 10%), 5px 18px 22px -7px rgb(50 55 60 / 8%);
+}
+.ri-tag__face {
+    position: absolute; inset: 0; border-radius: 50%;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5%;
+    background: linear-gradient(145deg, #fff 8%, #fafbfb 64%, #f4f5f6);
+    color: var(--ri-blue);
+}
+.ri-tag__face svg { display: block; width: 27%; height: auto; }
+.ri-tag__face img { display: block; width: 24%; height: auto; }
+
+.ri-nfc-demo { display: none; position: absolute; inset: 0; pointer-events: none; }
+.ri-story[data-pinned] .ri-nfc-demo { display: block; }
+.ri-scene-phone .ri-nfc-ready { background: #f2f2f2; color: #666; }
+.ri-nfc-dim { position: absolute; inset: 0; background: rgb(25 31 40 / 36%); }
+.ri-nfc-sheet {
+    position: absolute; inset: 21% 5%; border-radius: 8cqw; background: white;
+    display: grid; place-content: center; justify-items: center; gap: 3cqw;
+    text-align: center; color: #191f28; font-size: 6cqw;
+}
+.ri-nfc-sheet small { font-size: 4.2cqw; line-height: 1.5; color: #52616e; }
+.ri-nfc-phone-back {
+    position: relative; width: 15cqw; height: 26cqw; border-radius: 2cqw;
+    background: radial-gradient(circle, #0099ff 0 22%, #126199 23% 33%, transparent 34%), #343c46;
+}
+.ri-nfc-phone-back::before {
+    content: ''; position: absolute; inset: 8% auto auto 10%; width: 15%; height: 19%;
+    border-radius: 1cqw; background: #151a20;
+}

@@ -1,0 +1,21 @@
+.global-navigation-links {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  color: #999;
+  font-size: 15px;
+}
+
+.global-navigation-links a {
+  color: var(--color-blue, #0099ff);
+  text-decoration: none;
+}
+
+@media (max-width: 768px) {
+  .global-navigation-links {
+    gap: 9px;
+    font-size: 13px;
+  }
+}
