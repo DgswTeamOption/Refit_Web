@@ -150,7 +150,8 @@ export function mountStory(root) {
             if (time === previousTime) return;
             const forward = time > previousTime;
             previousTime = time;
-            const range = ranges.find(([start, end]) => time > start && time < end);
+            // Anchor jumps round to whole pixels. Treat a rounded label as the settled scene.
+            const range = ranges.find(([start, end]) => time > start && time < end - .002);
             if (range) {
                 const target = forward ? range[1] : range[0];
                 if (target === destination) return;
@@ -164,8 +165,25 @@ export function mountStory(root) {
                 tl.time(time);
             }
         } });
-        driver.fromTo(clock, { time: 0 }, { time: tl.duration(), duration: tl.duration(), ease: 'none' });
-        Object.entries(tl.labels).forEach(([id, time]) => driver.addLabel(id, time));
+        // Shorten the feature scenes while preserving the closing cover and hold.
+        let cursor = 0;
+        function advanceTo(end, distanceScale = 1) {
+            driver.fromTo(clock, { time: cursor }, {
+                time: end, duration: (end - cursor) * distanceScale,
+                ease: 'none', immediateRender: false,
+            });
+            cursor = end;
+        }
+        scenes.forEach(([id], index) => {
+            driver.addLabel(id);
+            const [start, end] = ranges[index];
+            const distanceScale = id === 'problem' || id === 'features' ? .551 : .684;
+            advanceTo(start, distanceScale);
+            advanceTo(end, start === coverStart ? 1 : distanceScale);
+        });
+        driver.addLabel('closing');
+        advanceTo(tl.duration());
+        root.style.setProperty('--ri-distance-scale', driver.duration() / tl.duration());
         ScrollTrigger.create({
             id: 'intro-story', animation: driver, trigger: root, start: 'top top',
             end: () => '+=' + (root.offsetHeight - stage.offsetHeight), scrub: true,
@@ -173,6 +191,7 @@ export function mountStory(root) {
         });
         return () => {
             handoff?.kill();
+            root.style.removeProperty('--ri-distance-scale');
             delete root.dataset.pinned;
             closing.inert = false;
             panels.forEach(panel => { panel.inert = false; });

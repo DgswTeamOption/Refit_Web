@@ -102,7 +102,7 @@
 
 .ri-story { color: #191f28; }
 .ri-story .ri-band { scroll-margin-top: 72px; }
-.ri-story[data-pinned] { height: calc(100svh + var(--ri-story-travel, 1850svh)); position: relative; }
+.ri-story[data-pinned] { height: calc(100svh + var(--ri-story-travel, 1850svh) * var(--ri-distance-scale, 1)); position: relative; }
 .ri-story[data-pinned] .ri-story-stage {
     position: sticky; top: 0; height: 100svh;
     isolation: isolate; overflow: clip; background-color: #f5f8fc;
