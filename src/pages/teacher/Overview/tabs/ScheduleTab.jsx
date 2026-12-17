@@ -9,7 +9,6 @@ import {
   getClassStudents,
   getClassAbsences,
   getClassMakeups,
-  getClassSchedules,
 } from "../../../../api/overviewApi";
 
 const DAYS_OPTIONS = [
@@ -100,15 +99,6 @@ const SCHEDULE_STYLES = `
 
   .form-section .time-input-box.is-empty:focus-within .time-placeholder {
     display: none;
-  }
-
-  .schedule-table__lock-hint {
-    max-width: 220px;
-    margin: 8px auto 0;
-    color: #666;
-    font-size: 12px;
-    line-height: 1.45;
-    text-align: center;
   }
 
   .form-section .day-time-input::-webkit-calendar-picker-indicator {
@@ -304,46 +294,6 @@ function extractArray(res, keys) {
   return [];
 }
 
-function hasPendingOrApprovedMakeup(makeup) {
-  const rawStatus = makeup?.approvalStatus ?? makeup?.approval_status;
-  const status = String(rawStatus ?? "").toUpperCase();
-  return ["0", "1", "PENDING", "WAITING", "APPROVED"].includes(status);
-}
-
-function getLockedRuleIds(scheduleResponse, makeupResponse) {
-  const schedules = extractArray(scheduleResponse, ["schedules", "content", "items", "list"]);
-  const makeups = extractArray(makeupResponse, ["makeups", "content", "items", "list"]);
-  const activeScheduleIds = new Set(
-    makeups
-      .filter(hasPendingOrApprovedMakeup)
-      .map((makeup) => normalizeValidId(
-        makeup?.scheduleId ?? makeup?.schedule_id ?? makeup?.schedule?.id
-      ))
-      .filter(Boolean)
-  );
-  const lockedRuleIds = new Set();
-
-  schedules.forEach((schedule) => {
-    const scheduleId = normalizeValidId(
-      schedule?.scheduleId ?? schedule?.schedule_id ?? schedule?.id
-    );
-    const ruleId = normalizeValidId(
-      schedule?.ruleId ?? schedule?.rule_id ?? schedule?.scheduleRuleId ?? schedule?.schedule_rule_id
-    );
-    if (scheduleId && ruleId && activeScheduleIds.has(scheduleId)) {
-      lockedRuleIds.add(ruleId);
-    }
-  });
-
-  return lockedRuleIds;
-}
-
-function rowHasPendingOrApprovedMakeup(item, lockedRuleIds) {
-  return (item?.ruleIds || []).some((ruleId) =>
-    lockedRuleIds.has(normalizeValidId(ruleId))
-  );
-}
-
 function mapScheduleList(rawList, studentOptions = []) {
   if (!Array.isArray(rawList) || rawList.length === 0) return [];
 
@@ -406,11 +356,10 @@ function ScheduleTable({
   scheduleList,
   loading,
   error,
+  actionsDisabled,
   onEdit,
   onDelete,
-  makeupRestrictions,
 }) {
-  const { lockedRuleIds, makeupRestrictionsLoaded, checkingMakeupRestrictions } = makeupRestrictions;
   return (
     <div className="table-wrapper">
       <table className="schedule-table">
@@ -437,36 +386,32 @@ function ScheduleTable({
               <td colSpan={9}>등록된 시간표가 없습니다.</td>
             </tr>
           ) : (
-            scheduleList.map((item) => {
-              const hasActiveMakeup = rowHasPendingOrApprovedMakeup(item, lockedRuleIds);
-              const isLocked = hasActiveMakeup || !makeupRestrictionsLoaded;
-              return (
-                <tr key={item.id}>
-                  <td>{item.studentName}</td>
-                  {DAYS_OPTIONS.map((d) => (
-                    <td key={d.key}>{formatDisplayCell(item.slots?.[d.key])}</td>
-                  ))}
-                  <td>
-                    <div className="action-buttons">
-                      <Button text="수정" color="lightGray" width={60} disabled={isLocked} onClick={() => onEdit(item)} />
-                      <Button text="삭제" color="red" width={60} disabled={isLocked} onClick={() => onDelete(item)} />
-                    </div>
-                    {hasActiveMakeup && (
-                      <p className="schedule-table__lock-hint" role="note">
-                        대기 또는 승인된 보강 신청이 있어 시간 변경 및 삭제를 할 수 없습니다
-                      </p>
-                    )}
-                    {!hasActiveMakeup && !makeupRestrictionsLoaded && (
-                      <p className="schedule-table__lock-hint" role="status">
-                        {checkingMakeupRestrictions
-                          ? "보강 신청 상태를 확인하고 있습니다"
-                          : "보강 신청 상태를 확인할 수 없어 변경할 수 없습니다"}
-                      </p>
-                    )}
-                  </td>
-                </tr>
-              );
-            })
+            scheduleList.map((item) => (
+              <tr key={item.id}>
+                <td>{item.studentName}</td>
+                {DAYS_OPTIONS.map((d) => (
+                  <td key={d.key}>{formatDisplayCell(item.slots?.[d.key])}</td>
+                ))}
+                <td>
+                  <div className="action-buttons">
+                    <Button
+                      text="수정"
+                      color="lightGray"
+                      width={60}
+                      disabled={actionsDisabled}
+                      onClick={() => onEdit(item)}
+                    />
+                    <Button
+                      text="삭제"
+                      color="red"
+                      width={60}
+                      disabled={actionsDisabled}
+                      onClick={() => onDelete(item)}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))
           )}
         </tbody>
       </table>
@@ -488,23 +433,12 @@ export default function ScheduleTab({ classId, classroomId }) {
   const [daySchedules, setDaySchedules] = useState({});
 
   const [scheduleList, setScheduleList] = useState([]);
-  const [lockedRuleIds, setLockedRuleIds] = useState(() => new Set());
-  const [makeupRestrictionsLoaded, setMakeupRestrictionsLoaded] = useState(false);
-  const [checkingMakeupRestrictions, setCheckingMakeupRestrictions] = useState(true);
   const [studentOptions, setStudentOptions] = useState([]);
   const [loadingStudents, setLoadingStudents] = useState(true);
   const [studentOptionsError, setStudentOptionsError] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const makeupRestrictions = {
-    lockedRuleIds,
-    makeupRestrictionsLoaded,
-    checkingMakeupRestrictions,
-  };
-  const isEditingLocked = Boolean(editingItem && (
-    !makeupRestrictionsLoaded || rowHasPendingOrApprovedMakeup(editingItem, lockedRuleIds)
-  ));
 
   const availableStudentOptions = studentOptions.filter(
     (student) => !findStudentSchedule(scheduleList, student.id, student.name)
@@ -557,25 +491,13 @@ export default function ScheduleTab({ classId, classroomId }) {
     let isMounted = true;
     setLoadingStudents(true);
     setStudentOptionsError("");
-    setLockedRuleIds(new Set());
-    setMakeupRestrictionsLoaded(false);
-    setCheckingMakeupRestrictions(true);
 
     Promise.allSettled([
       getClassStudents(resolvedClassId),
       getClassAbsences(resolvedClassId),
       getClassMakeups(resolvedClassId),
-      getClassSchedules(resolvedClassId),
-    ]).then(([studentsRes, absencesRes, makeupsRes, schedulesRes]) => {
+    ]).then(([studentsRes, absencesRes, makeupsRes]) => {
       if (!isMounted) return;
-
-      const restrictionsAvailable =
-        makeupsRes.status === "fulfilled" && schedulesRes.status === "fulfilled";
-      setMakeupRestrictionsLoaded(restrictionsAvailable);
-      setCheckingMakeupRestrictions(false);
-      if (restrictionsAvailable) {
-        setLockedRuleIds(getLockedRuleIds(schedulesRes.value, makeupsRes.value));
-      }
 
       const optionsMap = new Map();
 
@@ -666,7 +588,6 @@ export default function ScheduleTab({ classId, classroomId }) {
   };
 
   const handleEdit = (item) => {
-    if (!makeupRestrictionsLoaded || rowHasPendingOrApprovedMakeup(item, lockedRuleIds)) return;
     setEditingItem(item);
     setScheduleStudent(item.studentName);
     const matched = studentOptions.find(
@@ -699,7 +620,7 @@ export default function ScheduleTab({ classId, classroomId }) {
   };
 
   const handleRegister = async () => {
-    if (!resolvedClassId || submitting || isEditingLocked) return;
+    if (!resolvedClassId || submitting) return;
 
     const trimmedName = scheduleStudent.trim();
     const matchedByName = studentOptions.find(
@@ -839,26 +760,32 @@ export default function ScheduleTab({ classId, classroomId }) {
   };
 
   const handleDelete = async (item) => {
-    if (
-      !resolvedClassId ||
-      !makeupRestrictionsLoaded ||
-      rowHasPendingOrApprovedMakeup(item, lockedRuleIds)
-    ) return;
+    if (!resolvedClassId || submitting) return;
+
+    setSubmitting(true);
     try {
       const targetIds =
         Array.isArray(item.ruleIds) && item.ruleIds.length > 0
           ? item.ruleIds
           : [item.id];
 
-      await Promise.all(
-        targetIds.map((ruleId) =>
+      const results = await Promise.allSettled(
+        targetIds.map(async (ruleId) =>
           deleteClassScheduleRule(resolvedClassId, ruleId)
         )
       );
 
-      setScheduleList((prev) => prev.filter((row) => row.id !== item.id));
-    } catch (err) {
-      alert(err.message || "시간표 삭제에 실패했습니다.");
+      await fetchSchedules();
+      if (editingItem?.id === item.id && results.some(({ status }) => status === "fulfilled")) {
+        handleCancelForm();
+      }
+
+      const failure = results.find(({ status }) => status === "rejected");
+      if (failure) {
+        alert(failure.reason?.message || "시간표 삭제에 실패했습니다.");
+      }
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -867,7 +794,7 @@ export default function ScheduleTab({ classId, classroomId }) {
       scheduleList={scheduleList}
       loading={loading}
       error={error}
-      makeupRestrictions={makeupRestrictions}
+      actionsDisabled={submitting}
       onEdit={handleEdit}
       onDelete={handleDelete}
     />
@@ -886,7 +813,7 @@ export default function ScheduleTab({ classId, classroomId }) {
               color="blue"
               width={140}
               onClick={handleOpenForm}
-              disabled={loading || Boolean(error)}
+              disabled={submitting || loading || Boolean(error)}
             />
           </div>
         </section>
@@ -935,7 +862,6 @@ export default function ScheduleTab({ classId, classroomId }) {
                 onClick={handleRegister}
                 disabled={
                   submitting ||
-                  isEditingLocked ||
                   hasSelectedStudentScheduleConflict ||
                   (!editingItem &&
                     (loading || Boolean(error) || !selectedStudentId))
@@ -946,6 +872,7 @@ export default function ScheduleTab({ classId, classroomId }) {
                 color="lightGray"
                 width={80}
                 onClick={handleCancelForm}
+                disabled={submitting}
               />
             </div>
             {!editingItem &&
