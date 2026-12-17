@@ -11,11 +11,8 @@ import studentApi from '../../../api/studentApi';
 import { getClassBannerColor } from '../../../utils/classBannerColor.js';
 import {
     addEventColor,
-    buildAttendanceCalendarEvents,
     calendarRecordDate,
     extractApiItems,
-    mapAbsenceFromApi,
-    mapAttendanceFromApi,
 } from '../Class/constants';
 
 // 서버에서 받은 수업 데이터를 화면 카드용 객체로 변환
@@ -90,35 +87,19 @@ function Overview({ onSelectClass }) {
 
         async function fetchAllClassCalendars() {
             const results = await Promise.all(classes.map(async (cls) => {
-                const [schedules, attendance, absences] = await Promise.all([
-                    studentApi.getClassCalendar(cls.id, { year, month }, controller.signal).catch(() => null),
-                    studentApi.getMyAttendance(cls.id, { year, month }, controller.signal).catch(() => null),
-                    studentApi.getMyAbsences(cls.id, controller.signal).catch(() => null),
-                ]);
-                return { cls, schedules, attendance, absences };
+                const schedules = await studentApi
+                    .getClassCalendar(cls.id, { year, month }, controller.signal)
+                    .catch(() => null);
+                return { cls, schedules };
             }));
 
             if (controller.signal.aborted) return;
 
             const eventsMap = {};
-            results.forEach(({ cls, schedules, attendance, absences }) => {
+            results.forEach(({ cls, schedules }) => {
                 extractApiItems(schedules, 'events', 'schedules', 'dates').forEach((item) => {
                     addEventColor(eventsMap, calendarRecordDate(item), year, month, cls.color);
                 });
-
-                const marks = buildAttendanceCalendarEvents({
-                    year,
-                    month,
-                    calendarData: schedules,
-                    attendanceList: extractApiItems(attendance, 'attendances', 'attendance')
-                        .map((item) => mapAttendanceFromApi(item, cls.title)),
-                    absenceList: extractApiItems(absences, 'absences').map((item) => mapAbsenceFromApi(item)),
-                });
-                for (const [day, colors] of Object.entries(marks)) {
-                    if (!colors.includes('red')) continue;
-                    const markers = eventsMap[day] ??= [];
-                    if (!markers.includes('red')) markers.unshift('red');
-                }
             });
 
             setCalendarEvents(eventsMap);
@@ -204,7 +185,6 @@ function Overview({ onSelectClass }) {
                 <aside className="overview-calendar-aside">
                     <Calendar
                         highlightToday
-                        showAbsences
                         mode="class"
                         classes={classes}
                         events={classes.length === 0 ? {} : calendarEvents}

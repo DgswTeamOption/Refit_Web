@@ -2,20 +2,22 @@ import apiClient from './apiClient.js';
 
 const NOTIFICATIONS_PATH = '/notifications';
 const TYPES = new Map([
+    ['0', '보강 제안'],
+    ['1', '보강 승인'],
+    ['2', '보강 거절'],
+    ['3', '새 공지'],
+    ['4', '수업 일정 변경'],
+    ['5', '보강 신청 취소'],
+    ['ABSENCE', '결석 알림'],
+    ['ABSENCE_REQUEST', '결석 신청'],
     ['ABSENCE_APPROVED', '결석 승인'],
-    ['ABSENCE_REJECTED', '결석 반려'],
+    ['ABSENCE_REJECTED', '결석 거절'],
+    ['MAKEUP', '보강 알림'],
+    ['MAKEUP_REQUEST', '보강 신청'],
     ['MAKEUP_APPROVED', '보강 승인'],
     ['MAKEUP_REJECTED', '보강 거절'],
-    ['MAKEUP_REMINDER', '보강 시작 1시간 전'],
-    ['NOTICE_CREATED', '새 공지'],
-    ['SCHEDULE_CHANGED', '수업 일정 변경'],
-    ['CLASS_JOINED', '학생 수업 참여'],
-    ['CLASS_LEFT', '학생 수업 탈퇴'],
-    ['ABSENCE_REQUESTED', '결석 신청'],
-    ['ABSENCE_CANCELLED', '결석 신청 취소'],
-    ['MAKEUP_PROPOSED', '보강 신청'],
-    ['MAKEUP_CANCELLED', '보강 신청 취소'],
-    ['ATTENDANCE_MISSING', '무단결석'],
+    ['NOTICE', '공지사항'],
+    ['ATTENDANCE', '출결 알림'],
 ]);
 
 function isValidNotificationId(id) {

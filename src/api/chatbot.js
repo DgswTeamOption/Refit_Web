@@ -16,7 +16,7 @@ export function queryChatbot({ message, classId, signal }) {
         body.classId = Number(classId);
     }
 
-    return apiRequest('/api/chatbot/chat', {
+    return apiRequest('/api/chatbot/query', {
         method: 'POST',
         body,
         signal,
