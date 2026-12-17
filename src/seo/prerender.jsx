@@ -4,7 +4,7 @@ import { StaticRouter } from 'react-router-dom';
 import App from '../App.jsx';
 
 export async function render(path) {
-    const { default: Component } = await loadInitialPage[path]();
+    const Component = (await loadInitialPage[path]?.())?.default;
     return renderToString(
         <StaticRouter location={path}>
             <App publicPage={{ path, Component }} />

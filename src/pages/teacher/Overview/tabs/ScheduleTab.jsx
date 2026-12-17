@@ -127,19 +127,6 @@ function toNumericId(value) {
   return Number.isNaN(num) ? null : num;
 }
 
-function findStudentSchedule(scheduleList, studentId, studentName) {
-  const normalizedId = normalizeValidId(studentId);
-  const normalizedName = String(studentName || "").trim().toLocaleLowerCase();
-
-  return scheduleList.find((item) => {
-    const existingId = normalizeValidId(item.studentId);
-    if (existingId && normalizedId) return existingId === normalizedId;
-
-    const existingName = String(item.studentName || "").trim().toLocaleLowerCase();
-    return !existingId && normalizedName && existingName === normalizedName;
-  });
-}
-
 function normalizeTimeValue(rawTime) {
   if (!rawTime || rawTime === "—") return "";
   const str = String(rawTime).trim();
@@ -157,40 +144,6 @@ function addOneHour(startTime) {
   const nextHour = Number(hStr) + 1;
   if (!Number.isInteger(nextHour) || nextHour >= 24) return "";
   return `${String(nextHour).padStart(2, "0")}:${mStr}`;
-}
-
-function timeToMinutes(value) {
-  const normalized = normalizeTimeValue(value);
-  if (!normalized) return null;
-  const [hours, minutes] = normalized.split(":").map(Number);
-  return hours * 60 + minutes;
-}
-
-function findScheduleTimeConflict(scheduleList, dayKey, startTime, endTime, excludedRuleId) {
-  const proposedStart = timeToMinutes(startTime);
-  const proposedEnd = timeToMinutes(endTime);
-  if (proposedStart === null || proposedEnd === null) return null;
-
-  return scheduleList.find((row) => {
-    const slot = row.slots?.[dayKey];
-    if (!slot) return false;
-    if (
-      excludedRuleId !== undefined &&
-      excludedRuleId !== null &&
-      String(slot.ruleId) === String(excludedRuleId)
-    ) {
-      return false;
-    }
-
-    const existingStart = timeToMinutes(slot.startTime);
-    const existingEnd = timeToMinutes(slot.endTime || addOneHour(slot.startTime));
-    return (
-      existingStart !== null &&
-      existingEnd !== null &&
-      proposedStart < existingEnd &&
-      existingStart < proposedEnd
-    );
-  });
 }
 
 function parseDateTimeToLocalParts(rawDateTime) {
@@ -312,17 +265,6 @@ function mapScheduleList(rawList, studentOptions = []) {
     const ruleId = item?.ruleId ?? item?.rule_id ?? item?.id ?? index;
 
     const groupKey = studentId !== null ? `id-${studentId}` : `name-${studentName}`;
-    if (!groupedMap.has(groupKey)) {
-      groupedMap.set(groupKey, {
-        id: ruleId,
-        studentId,
-        studentName,
-        slots: {},
-        ruleIds: [],
-      });
-    }
-
-    const existing = groupedMap.get(groupKey);
     const rawStart = item?.start_time ?? item?.startTime ?? item?.time;
     const rawEnd = item?.end_time ?? item?.endTime;
     const parsedStart = parseDateTimeToLocalParts(rawStart);
@@ -335,6 +277,15 @@ function mapScheduleList(rawList, studentOptions = []) {
 
     const startTime = parsedStart.time || normalizeTimeValue(rawStart);
     const endTime = parsedEnd.time || normalizeTimeValue(rawEnd);
+
+    // 같은 요일의 추가 수업은 별도 행에 두어 수정·삭제할 규칙을 구분한다.
+    const rows = groupedMap.get(groupKey) ?? [];
+    let existing = rows.find((row) => !row.slots[dayKey]);
+    if (!existing) {
+      existing = { id: ruleId, studentId, studentName, slots: {}, ruleIds: [] };
+      rows.push(existing);
+      groupedMap.set(groupKey, rows);
+    }
 
     if (dayKey && startTime) {
       existing.slots[dayKey] = {
@@ -349,7 +300,7 @@ function mapScheduleList(rawList, studentOptions = []) {
     }
   });
 
-  return Array.from(groupedMap.values());
+  return Array.from(groupedMap.values()).flat();
 }
 
 function ScheduleTable({
@@ -439,22 +390,6 @@ export default function ScheduleTab({ classId, classroomId }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-
-  const availableStudentOptions = studentOptions.filter(
-    (student) => !findStudentSchedule(scheduleList, student.id, student.name)
-  );
-  const selectedStudentOption = studentOptions.find(
-    (student) => String(student.id) === String(selectedStudentId)
-  );
-  const selectedStudentSchedule = findStudentSchedule(
-    scheduleList,
-    selectedStudentId || editingItem?.studentId,
-    selectedStudentOption?.name || scheduleStudent
-  );
-  const hasSelectedStudentScheduleConflict = Boolean(
-    selectedStudentSchedule &&
-      (!editingItem || selectedStudentSchedule.id !== editingItem.id)
-  );
 
   const fetchSchedules = useCallback(async () => {
     if (!resolvedClassId) {
@@ -572,7 +507,7 @@ export default function ScheduleTab({ classId, classroomId }) {
 
   const handleOpenForm = () => {
     setEditingItem(null);
-    const firstAvailableStudent = availableStudentOptions[0];
+    const firstAvailableStudent = studentOptions[0];
     setSelectedStudentId(firstAvailableStudent ? String(firstAvailableStudent.id) : "");
     setScheduleStudent(firstAvailableStudent ? firstAvailableStudent.name : "");
     setDaySchedules({});
@@ -651,50 +586,10 @@ export default function ScheduleTab({ classId, classroomId }) {
       return;
     }
 
-    const overlappingDay = selectedDays.find((day) =>
-      findScheduleTimeConflict(
-        scheduleList,
-        day.key,
-        daySchedules[day.key],
-        addOneHour(daySchedules[day.key]),
-        editingItem?.slots?.[day.key]?.ruleId
-      )
-    );
-    if (overlappingDay) {
-      alert(`${overlappingDay.fullLabel}에 이미 등록된 수업과 시간이 겹칩니다. 다른 시간을 선택해주세요.`);
-      return;
-    }
-
-    const existingStudentSchedule = findStudentSchedule(
-      scheduleList,
-      resolvedStudentId,
-      selectedStudentOption?.name || trimmedName
-    );
     if (!editingItem && (loading || error)) {
       alert("기존 시간표를 확인할 수 없습니다. 시간표를 다시 불러온 뒤 등록해주세요.");
       return;
     }
-    if (
-      existingStudentSchedule &&
-      (!editingItem || existingStudentSchedule.id !== editingItem.id)
-    ) {
-      alert("이미 시간표가 등록된 학생입니다. 기존 시간표를 수정해주세요.");
-      return;
-    }
-
-    const conflictingDays = selectedDays.filter((day) => {
-      const existingRow = findStudentSchedule(
-        scheduleList,
-        resolvedStudentId,
-        selectedStudentOption?.name || trimmedName
-      );
-      return existingRow?.slots?.[day.key] && existingRow.id !== editingItem?.id;
-    });
-    if (conflictingDays.length > 0) {
-      alert("해당 학생은 선택한 요일에 이미 수업이 등록되어 있습니다. 기존 시간표를 수정해주세요.");
-      return;
-    }
-
     const payloads = selectedDays.map((day) => ({
       dayKey: day.key,
       ruleId: editingItem?.slots?.[day.key]?.ruleId,
@@ -830,25 +725,9 @@ export default function ScheduleTab({ classId, classroomId }) {
                   className="form-control"
                 >
                   <option value="">학생 선택</option>
-                  {studentOptions.map((opt) => {
-                    const isRegistered = Boolean(
-                      findStudentSchedule(scheduleList, opt.id, opt.name)
-                    );
-                    const isCurrentEditingStudent =
-                      editingItem &&
-                      (String(opt.id) === String(editingItem.studentId) ||
-                        (!normalizeValidId(editingItem.studentId) &&
-                          opt.name === editingItem.studentName));
-                    return (
-                      <option
-                        key={opt.id}
-                        value={opt.id}
-                        disabled={isRegistered && !isCurrentEditingStudent}
-                      >
-                        {opt.name}{isRegistered && !isCurrentEditingStudent ? " (등록됨)" : ""}
-                      </option>
-                    );
-                  })}
+                  {studentOptions.map((opt) => (
+                    <option key={opt.id} value={opt.id}>{opt.name}</option>
+                  ))}
                 </select>
               ) : (
                 <p className="schedule-form-hint" role={loadingStudents ? "status" : "alert"}>
@@ -862,7 +741,6 @@ export default function ScheduleTab({ classId, classroomId }) {
                 onClick={handleRegister}
                 disabled={
                   submitting ||
-                  hasSelectedStudentScheduleConflict ||
                   (!editingItem &&
                     (loading || Boolean(error) || !selectedStudentId))
                 }
@@ -875,14 +753,6 @@ export default function ScheduleTab({ classId, classroomId }) {
                 disabled={submitting}
               />
             </div>
-            {!editingItem &&
-              !loading &&
-              studentOptions.length > 0 &&
-              availableStudentOptions.length === 0 && (
-              <p role="status" className="schedule-form-hint">
-                시간표를 새로 등록할 수 있는 학생이 없습니다. 기존 학생의 시간표를 수정해주세요.
-              </p>
-            )}
             <div className="day-select-group" role="group" aria-label="수업 요일 선택">
               {DAYS_OPTIONS.map((day) => {
                 const isSelected = Object.prototype.hasOwnProperty.call(daySchedules, day.key);

@@ -13,7 +13,7 @@ const routes = {
     '/introduce': ['introduce.html'],
     '/terms': ['terms.html'],
     '/privacy': ['privacy.html'],
-    '/404': ['404.html'],
+    '/404': ['404.html', null, true],
     '/app': ['app.html'],
 };
 const scratch = await mkdtemp(join(process.cwd(), '.refit-prerender-'));

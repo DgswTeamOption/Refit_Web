@@ -105,3 +105,38 @@ button{
   --color-brand-red: #FF0000;
   --color-yellow:#FFCC40;
 }
+
+.not-found {
+    box-sizing: border-box;
+    min-height: 100vh;
+    min-height: 100svh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+    text-align: center;
+    word-break: keep-all;
+    color: #191f28;
+}
+
+.not-found strong {
+    margin: 36px 0 16px;
+    color: #009bff;
+    font-size: clamp(88px, 12vw, 144px);
+    line-height: 1;
+    letter-spacing: -0.05em;
+}
+
+.not-found h1 { font-size: clamp(24px, 3vw, 36px); letter-spacing: -0.04em; }
+.not-found p { margin-top: 12px; color: #6b7684; }
+.not-found a {
+    margin-top: 32px;
+    padding: 15px 28px;
+    border-radius: 12px;
+    background: #0077c8;
+    color: white;
+    font-weight: 700;
+    text-decoration: none;
+}
+.not-found a:hover { background: #0066ad; }
