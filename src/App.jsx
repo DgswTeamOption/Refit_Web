@@ -57,7 +57,15 @@ function IntroduceRedirect() {
 }
 
 function NotFound() {
-    return <main><h1>페이지를 찾을 수 없습니다</h1><a href="/">서비스 소개로 이동</a></main>;
+    return (
+        <main className="not-found">
+            <img src="/logo.svg" width="88" alt="Refit" />
+            <strong>404</strong>
+            <h1>페이지를 찾을 수 없어요</h1>
+            <p>주소가 정확한지 다시 확인해 주세요</p>
+            <a href="/">홈으로 돌아가기</a>
+        </main>
+    );
 }
 
 function RequireRole({ role }) {
