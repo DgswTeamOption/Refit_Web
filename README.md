@@ -97,7 +97,7 @@ npm run dev
 ## 프로젝트 구조
 
 ```
-├── .github/           # 이슈 · PR 템플릿, 배포 워크플로
+├── .github/           # 이슈 · PR 템플릿
 ├── deploy/            # Nginx 경로 설정과 출시 가이드
 ├── public/            # 이미지, 폰트, robots.txt, sitemap.xml
 ├── scripts/
